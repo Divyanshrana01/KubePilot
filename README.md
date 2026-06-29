@@ -5,6 +5,14 @@
 
 ---
 
+## Demo
+
+![KubePilot demo — streaming RAG answer with a live pipeline trace](docs/screenshots/demo.gif)
+
+*Live capture: the pipeline streams stage by stage (Routing → Retrieving → Grading → Generating), the answer types out token-by-token, and the trace panel fills in with the route, CRAG relevance, retrieved chunks, and cost. Runs locally — see [Setup](#setup).*
+
+---
+
 ## What This Is
 
 An end-to-end AI copilot for Kubernetes SRE workflows. Ask natural-language questions about your cluster incidents, pod failures, runbooks, and live metrics. The system routes each query through a LangGraph state machine to a multi-stage RAG pipeline, a schema-aware Text2SQL pipeline (with a human-in-the-loop approval gate before any database query executes), or a direct chit-chat reply — and streams the work back to the browser stage by stage.

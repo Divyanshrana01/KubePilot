@@ -50,7 +50,7 @@ export function TracePanel({ response }: { response: ChatResponse | null }) {
   const { metadata: m } = response;
 
   return (
-    <div className="space-y-6 overflow-y-auto p-4">
+    <div className="h-full space-y-6 overflow-y-auto p-4">
       <div>
         <h2 className="text-sm font-semibold">Pipeline trace</h2>
         <p className="text-xs text-muted-foreground">What ran to produce this answer</p>

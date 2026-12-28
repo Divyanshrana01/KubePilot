@@ -69,6 +69,9 @@ class settings(BaseSettings):
     hyde_num_hypotheses: int = 3
     hyde_enabled_by_default: bool = False
 
+    #prefix each chunk with its document/section headings before embedding (applied at ingest)
+    chunk_headings: bool = False
+
     #hybrid search uses both dense and sparse vectors together
     hybrid_search_enabled: bool = True
     rrf_k: int = 60

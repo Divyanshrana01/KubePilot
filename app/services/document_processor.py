@@ -7,6 +7,8 @@ from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from loguru import logger
 
+from app.config import settings
+
 #this class takes a pdf file and splits it into smaller chunks ready to be embedded.
 #it uses docling to parse the pdf and then splits it up using a hybrid chunker.
 class DocumentProcessor:
@@ -35,7 +37,8 @@ class DocumentProcessor:
         source_name = Path(file_path).name
 
         for chunk in chunk_iter:
-            meta = {"text": chunk.text, "source": source_name}
+            text = self.chunker.contextualize(chunk) if settings.chunk_headings else chunk.text
+            meta = {"text": text, "source": source_name}
             #try to pull the page number from the chunk metadata if it's available
             if hasattr(chunk, "meta") and hasattr(chunk.meta, "doc_items"):
                 items = chunk.meta.doc_items

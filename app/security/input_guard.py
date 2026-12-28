@@ -4,8 +4,13 @@ import logging
 from typing import Any
 
 from app.config import settings
+from app.services.llm_service import openai_client
 
 logger = logging.getLogger(__name__)
+
+#runs on every question, so fail fast instead of using the shared client's 60s timeout
+_moderation_client = openai_client.with_options(timeout=5.0, max_retries=1)
+
 
 def _load_guard() -> Any | None:
     """Try to import llm-guard scanner; return None if unavailable."""
@@ -26,7 +31,7 @@ def _get_scanners() -> list[Any]:
     if _scanners is not None:
         return _scanners
 
-    from llm_guard.input_scanners import PromptInjection, Toxicity, BanTopics, TokenLimit
+    from llm_guard.input_scanners import PromptInjection, Toxicity, TokenLimit
 
     _scanners = []
     #the bundled gelectra prompt-injection model false-positives on benign instructional
@@ -36,10 +41,6 @@ def _get_scanners() -> list[Any]:
         _scanners.append(PromptInjection(threshold=settings.prompt_injection_threshold))
     _scanners += [
         Toxicity(threshold=settings.toxicity_threshold),
-        BanTopics(
-            topics=["violence", "self-harm", "illegal activities"],
-            threshold=settings.toxicity_threshold,
-        ),
         TokenLimit(limit=4096),
     ]
     return _scanners
@@ -76,13 +77,26 @@ def scan_input(text: str) -> dict[str, Any]:
         }
 
 
-#simple wrapper around scan_input thats easier to call from the api route
+#asks openai's moderation model which harm categories the text falls into, empty if none.
+#raises openai.OpenAIError when the call fails, so the caller can reject the question
+def moderate_input(text: str) -> list[str]:
+    result = _moderation_client.moderations.create(model="omni-moderation-latest", input=text).results[0]
+    if not result.flagged:
+        return []
+    return [name for name, hit in result.categories.model_dump(by_alias=True).items() if hit] or ["flagged"]
+
+
+#runs the local scanners, then moderation. the text leaves the app here, so redact pii first.
+#the local scanners fail open; moderation errors propagate (see moderate_input)
 def check_input_safe(text: str) -> tuple[bool, str | None]:
     result = scan_input(text)
-    if result["is_safe"]:
-        return True, None
+    if not result["is_safe"]:
+        checks = ", ".join(result["failed_checks"]) if result["failed_checks"] else "security scan"
+        return False, f"Input blocked by {checks}"
 
-    checks = ", ".join(result["failed_checks"]) if result["failed_checks"] else "security scan"
-    return False, f"Input blocked by {checks}"
+    categories = moderate_input(text)
+    if categories:
+        return False, f"Input blocked by moderation ({', '.join(categories)})"
+    return True, None
 
     

@@ -8,18 +8,18 @@ from app.api import admin, auth, query
 from app.config import settings
 
 
-#the llm-guard scanners (prompt injection, toxicity, ban-topics, pii) lazy-load their
+#the llm-guard scanners (prompt injection, toxicity, pii) lazy-load their
 #models on first use. left alone, that multi-hundred-MB download/load happens inside
 #a user's first /query request and can blow past any reasonable client timeout.
 #running it once here, at startup, pays that cost before traffic arrives.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.security.content_moderation import moderate_and_redact
-    from app.security.input_guard import check_input_safe
+    from app.security.input_guard import scan_input
 
     logger.info("Warming up llm-guard scanner models...")
     try:
-        check_input_safe("warmup")
+        scan_input("warmup")
         moderate_and_redact("warmup")
         logger.info("llm-guard scanner models warmed up")
     except Exception:

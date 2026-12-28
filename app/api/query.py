@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from loguru import logger
+from openai import OpenAIError
 
 from app.config import settings
 from app.core.graph import graph
@@ -27,7 +28,7 @@ def _estimate_tokens(question: str) -> int:
 
 
 #runs the input-side safety pipeline shared by /query and /query/stream: per-user rate limit,
-#daily token budget, input restructuring, llm-guard scan, and PII redaction. Raises the right
+#daily token budget, input restructuring, PII redaction, and the input guard. Raises the right
 #HTTPException on any block/limit; returns the cleaned question plus the estimated token spend
 #so the caller can consume the budget once an answer is actually produced.
 def _prepare_input(question: str, user: User) -> tuple[str, int]:
@@ -52,13 +53,20 @@ def _prepare_input(question: str, user: User) -> tuple[str, int]:
 
     restructured, _method = restructure_input(question)
 
-    guard_allowed, guard_reason = check_input_safe(restructured)
+    #redact before the guard: its moderation check sends the text to openai
+    moderated_in = redact_pii(restructured)
+
+    try:
+        guard_allowed, guard_reason = check_input_safe(moderated_in)
+    except OpenAIError as exc:
+        #fail closed: answers need openai too, so letting the question through gains little
+        logger.exception("input moderation failed; rejecting the question")
+        raise HTTPException(
+            status_code=503, detail="Safety check unavailable, please try again shortly."
+        ) from exc
     if not guard_allowed:
         raise HTTPException(status_code=400, detail=f"injection_blocked: {guard_reason}")
 
-    #check_input_safe already gated toxicity/injection/banned-topics; here we only redact PII
-    #from the question before it reaches retrieval / the llm (no duplicate toxicity scan).
-    moderated_in = redact_pii(restructured)
     return moderated_in, estimated
 
 
@@ -116,7 +124,7 @@ def query(
     body: QueryRequest,
     user: User = Depends(get_current_user),
 ) -> ChatResponse:
-    #rate limit, token budget, input restructuring, llm-guard scan, PII redaction
+    #rate limit, token budget, input restructuring, PII redaction, input guard
     moderated_in, estimated = _prepare_input(body.question, user)
     flags = _flags_from_body(body)
 

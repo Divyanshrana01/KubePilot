@@ -62,11 +62,9 @@ def _get_pii_scanners() -> list[Any] | None:
 
 
 #same lazy-build pattern as above but for output toxicity.
-#NOTE: BanTopics is intentionally NOT used on the output path. its zero-shot classifier
-#flags everyday k8s/SRE vocabulary (e.g. "OOM killer terminated the container", "force
-#delete", "evict the node") as violence/illegal, which would 500 legitimate answers.
-#toxicity (abusive language) is a better-calibrated signal for output. the input guard
-#still runs BanTopics, where it gates user questions rather than our own generated text.
+#NOTE: BanTopics is intentionally NOT used. its zero-shot classifier flags everyday
+#k8s/SRE vocabulary (e.g. "OOM killer terminated the container", "force delete", "evict
+#the node") as violence/illegal, which would 500 legitimate answers.
 #llm-guard's output Toxicity scanner is backed by this HF model
 _TOXICITY_MODEL_ID = "nicholasKluge/ToxicityModel"
 

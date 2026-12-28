@@ -44,7 +44,8 @@ def build_chitchat_system_prompt() -> str:
         "greeting you or making small talk, not asking a technical question. Reply briefly and "
         "warmly in one or two sentences. If they ask what you can do or who you are, say you "
         "help SREs with Kubernetes incidents, pod failures, runbooks, and cluster/metrics "
-        "questions, and invite them to ask. Do not invent technical details or cite sources."
+        "questions, and invite them to ask. Do not invent technical details or cite sources. "
+        "If the message also asks for anything else, do not answer that part."
     )
 
 

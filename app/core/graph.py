@@ -16,7 +16,7 @@ from app.security.spotlighting import build_spotlighted_context
 from app.security.system_prompt import build_chitchat_system_prompt
 from app.services.llm_service import generate
 from app.services.rag_service import run_rag
-from app.services.router_service import classify_intent
+from app.services.router_service import OFF_TOPIC_REPLY, classify_intent
 from app.services.sql_service import SQLService
 
 
@@ -53,7 +53,7 @@ def _safe_json_dumps(obj: Any, **kwargs: Any) -> str:
 
 
 def route_intent(state: GraphState) -> dict:
-    """LLM-based intent router for sql/rag/hybrid.
+    """LLM-based intent router for sql/rag/hybrid/chitchat/off_topic.
 
     This is the entry node (see build_graph) — its output decides which
     branch the rest of the graph takes via the conditional edge keyed
@@ -88,6 +88,9 @@ def retrieve_rag(state: GraphState) -> dict:
 def generate_sql_node(state: GraphState) -> dict:
     """Ask the SQL service to turn the question into a SQL query plus an explanation."""
     result = sql_service.generate_sql(state["question"])
+    if not result["sql"]:
+        # The database doesn't hold what was asked: the explanation is the answer, nothing to approve.
+        return {"generated_sql": None, "final_answer": result["explanation"]}
     return {
         "generated_sql": result["sql"],
         "sql_explanation": result["explanation"],
@@ -147,8 +150,17 @@ def _synthesize_sql_answer(question: str, rows: list) -> str:
 
 
 def generate_answer(state: GraphState) -> dict:
-    """Produce the final answer, branching by intent: chit-chat, SQL results, hybrid synthesis, or plain RAG."""
+    """Produce the final answer, branching by intent: off-topic refusal, chit-chat, SQL results, hybrid synthesis, or plain RAG."""
     intent = state.get("intent", "rag")
+
+    if intent == "off_topic":
+        # Fixed reply: no retrieval, no web search, no LLM.
+        return {
+            "final_answer": OFF_TOPIC_REPLY,
+            "sources": [],
+            "confidence": 1.0,
+            "metadata": {"route": "off_topic"},
+        }
 
     if intent == "chitchat":
         # Greetings / small talk: reply directly, no retrieval, no sources.
@@ -162,15 +174,19 @@ def generate_answer(state: GraphState) -> dict:
 
     if intent == "sql":
         rows = state.get("sql_rows", [])
-        # surface the SQL that was generated/run so the UI can show it in a disclosure
-        sql_meta = {"route": "sql", "executed_sql": state.get("generated_sql", "")}
+        # surface the SQL that was run so the UI can show it in a disclosure
+        sql_meta = {
+            "route": "sql",
+            "executed_sql": state.get("generated_sql") if state.get("sql_approved") else None,
+            "refined_question": state.get("refined_question"),
+        }
         # execute_sql sets final_answer only when the query failed or was rejected —
         # surface that message directly rather than running it through the LLM.
         preset = state.get("final_answer")
         if preset:
             return {
                 "final_answer": preset,
-                "sources": ["database query"],
+                "sources": ["database query"] if state.get("sql_approved") else [],
                 "confidence": 0.9,
                 "metadata": sql_meta,
             }
@@ -213,6 +229,9 @@ def _generate_hybrid_answer(state: GraphState) -> dict:
     if rows:
         sql_section = f"=== Database Query Results ===\n```\n{_safe_json_dumps(rows, indent=2)}\n```\n"
 
+    elif not state.get("generated_sql"):
+        sql_section = f"=== Database ===\nNo query was run. {state.get('final_answer')}\n"
+
     rag_section = f"=== Retrieved Documents ===\n{rag_context}\n" if rag_context else ""
 
     system = (
@@ -225,8 +244,9 @@ def _generate_hybrid_answer(state: GraphState) -> dict:
     result = generate(system, user_msg)
     return {
         "final_answer": result["text"],
-        "sources": ["database query"] + state.get("retrieved_chunks", []),
+        "sources": (["database query"] if state.get("sql_approved") else []) + state.get("retrieved_chunks", []),
         "confidence": 0.85,
+        "metadata": {"refined_question": state.get("refined_question")},
     }
 
 def finalize(state: GraphState) -> dict:
@@ -272,12 +292,17 @@ def build_graph():
             "rag": "generate_answer",
             "hybrid": "retrieve_rag",
             "chitchat": "generate_answer",
+            "off_topic": "generate_answer",
         },
     )
     # hybrid path: retrieved docs feed into the same SQL generation/approval/execution
     # pipeline used by the sql path, so both branches converge here.
     builder.add_edge("retrieve_rag", "generate_sql_node")
-    builder.add_edge("generate_sql_node", "request_sql_approval")
+    builder.add_conditional_edges(
+        "generate_sql_node",
+        lambda s: "query written" if s.get("generated_sql") else "not recorded",
+        {"query written": "request_sql_approval", "not recorded": "generate_answer"},
+    )
     builder.add_edge("request_sql_approval", "execute_sql")
     builder.add_edge("execute_sql", "generate_answer")
     builder.add_edge("generate_answer", "finalize")

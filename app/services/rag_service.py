@@ -25,6 +25,7 @@ from app.services.background import background
 from app.services.embedding_service import embed_texts
 from app.services.llm_service import generate, generate_stream
 from app.services.reranking import Reranker
+from app.services.router_service import OFF_TOPIC_REPLY
 from app.services.sparse_vector_service import fuse_rrf
 from app.services.vector_store import search, hybrid_search, sparse_search
 from app.services.query_cache_service import query_cache
@@ -213,13 +214,20 @@ def run_rag(question: str, flags: dict | None = None) -> ChatResponse:
     return response
 
 
-#streaming version of run_rag for the SSE endpoint. instead of returning one ChatResponse,
-#it yields a sequence of event dicts the API serialises to the client:
-#  {"type":"stage","stage":...}  pipeline progress (retrieving / grading / generating)
-#  {"type":"token","text":...}   answer text deltas as the model produces them
-#  {"type":"done", ...}          the final structured payload (answer/sources/confidence/meta)
-#self-reflection is intentionally skipped here: it reflects *after* generation and may
-#regenerate, which can't be expressed as a single forward token stream. it stays on /query.
+#the refusal for off-topic questions, in the same event shape as a real answer
+def run_off_topic_stream():
+    yield {"type": "token", "text": OFF_TOPIC_REPLY}
+    yield {
+        "type": "done",
+        "answer": OFF_TOPIC_REPLY,
+        "sources": [],
+        "confidence": 1.0,
+        "cache_hit": False,
+        "pending_sql": None,
+        "metadata": ResponseMetadata(route="off_topic").model_dump(),
+    }
+
+
 #stream a direct conversational reply for greetings / small talk: no retrieval, no CRAG,
 #no sources — so the UI shows a clean answer instead of a 0%-confidence "weak answer" nudge
 #with a misleading source count. metadata carries full defaults so the trace panel renders.
@@ -248,6 +256,13 @@ def _start_answer(question: str, chunks: list[RetrievedChunk]):
     return background.submit(next, stream, ""), stream
 
 
+#streaming version of run_rag for the SSE endpoint. instead of returning one ChatResponse,
+#it yields a sequence of event dicts the API serialises to the client:
+#  {"type":"stage","stage":...}  pipeline progress (retrieving / grading / generating)
+#  {"type":"token","text":...}   answer text deltas as the model produces them
+#  {"type":"done", ...}          the final structured payload (answer/sources/confidence/meta)
+#self-reflection is intentionally skipped here: it reflects *after* generation and may
+#regenerate, which can't be expressed as a single forward token stream. it stays on /query.
 #reduce_fn keeps only the final event in the trace instead of every streamed token
 @traceable(reduce_fn=lambda events: events[-1] if events else None)
 def run_rag_stream(question: str, flags: dict | None = None):

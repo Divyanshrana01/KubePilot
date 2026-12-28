@@ -54,7 +54,8 @@ class QueryCacheService:
 
     #key generators for each cache tier, each one normalizes the input before hashing
     def intent_key(self, question: str) -> str:
-        return self._key("intent", question.strip().lower())
+        #v2: v1 entries were saved before off-topic questions had their own intent
+        return self._key("intent:v2", question.strip().lower())
 
     def rag_answer_key(self, question: str, cache_context: dict[str, Any] | None = None) -> str:
         raw: str | dict[str, Any] = question.strip()
@@ -63,11 +64,11 @@ class QueryCacheService:
         return self._key("rag_answer", json.dumps(raw, sort_keys=True) if isinstance(raw, dict) else raw)
 
     def sql_gen_key(self, question: str) -> str:
-        return self._key("sql_gen", question.strip())
+        return self._key("sql_gen:v2", question.strip())
 
     def sql_result_key(self, sql: str) -> str:
         #normalise whitespace so "SELECT  *  FROM x" and "SELECT * FROM x" hit the same key
-        return self._key("sql_result:v2", " ".join(sql.split()).strip().lower())
+        return self._key("sql_result:v3", " ".join(sql.split()).strip().lower())
 
     #thread-safe counter increment for tracking hits/misses/sets
     def _record(self, tier: str, field: str) -> None:
@@ -242,7 +243,7 @@ class QueryCacheService:
         #nothing real to do here yet, just recording that we tried
         if self._redis_client is not None:
             try:
-                for prefix in ("intent", "rag_answer", "sql_gen", "sql_result:v2", "embedding"):
+                for prefix in ("intent:v2", "rag_answer", "sql_gen:v2", "sql_result:v3", "embedding"):
                     pass
                 cleared.append("redis")
             except Exception:

@@ -18,7 +18,7 @@ class GraphState(TypedDict):
     question: str
     user_id: str
 
-    # --- Routing: which path (sql / rag / hybrid) classify_intent picked ---
+    # --- Routing: which path (sql / rag / hybrid / chitchat / off_topic) classify_intent picked ---
     intent: str | None
 
     # --- SQL path: populated by generate_sql_node / request_sql_approval / execute_sql ---

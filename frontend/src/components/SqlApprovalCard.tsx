@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Check, Database, X } from "lucide-react";
 import type { PendingSQLBlock } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { CodeBlock } from "./CodeBlock";
 
 interface SqlApprovalCardProps {
   block: PendingSQLBlock;
@@ -25,36 +24,22 @@ export function SqlApprovalCard({ block, onDecision }: SqlApprovalCardProps) {
   }
 
   return (
-    <Card className="shadow-none">
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 font-display text-xl">
-          <Database className="h-4 w-4" />
-          Approve this query before it runs
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {block.explanation && (
-          <p className="text-base">{block.explanation}</p>
-        )}
-        <pre className="whitespace-pre-wrap rounded-sm bg-muted p-3 text-sm leading-relaxed">
-          <code>{block.sql}</code>
-        </pre>
-        <div className="flex gap-2">
-          <Button size="sm" disabled={busy !== null} onClick={() => decide(true)}>
-            {busy === "approve" ? <Spinner /> : <Check className="h-4 w-4" />}
-            Approve &amp; run
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy !== null}
-            onClick={() => decide(false)}
-          >
-            {busy === "reject" ? <Spinner /> : <X className="h-4 w-4" />}
-            Reject
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold">Run this query?</h2>
+        {block.explanation && <p className="mt-1.5 leading-relaxed">{block.explanation}</p>}
+      </div>
+      <CodeBlock>{block.sql}</CodeBlock>
+      <div className="flex gap-2">
+        <Button disabled={busy !== null} onClick={() => decide(true)}>
+          {busy === "approve" && <Spinner />}
+          Run query
+        </Button>
+        <Button variant="ghost" disabled={busy !== null} onClick={() => decide(false)}>
+          {busy === "reject" && <Spinner />}
+          Don&rsquo;t run
+        </Button>
+      </div>
+    </div>
   );
 }

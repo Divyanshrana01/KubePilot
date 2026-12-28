@@ -1,162 +1,155 @@
-import { useState, type ReactNode } from "react";
-import Markdown from "react-markdown";
-import { ExternalLink } from "lucide-react";
-import type { ChatResponse } from "@/api/types";
+import { useMemo, useState } from "react";
+import Markdown, { type Components } from "react-markdown";
 import type { ChatMessage } from "@/chat/types";
 import { Spinner } from "@/components/ui/spinner";
+import { CITE_PREFIX, findSource, linkCitations } from "@/lib/sources";
+import { colourSql } from "@/lib/sql";
 import { cn } from "@/lib/utils";
+import { CodeBlock } from "./CodeBlock";
+import { HowAnswered, Query, Sources } from "./Evidence";
 import { SqlApprovalCard } from "./SqlApprovalCard";
-import { TracePanel } from "./TracePanel";
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  isFirst: boolean;
   onApproveSql: (queryId: string, approved: boolean) => Promise<void>;
 }
 
 // Below this the answer gets a note asking the reader to check the sources.
 const WEAK_CONFIDENCE = 0.6;
 
-// A source string is rendered as a real link when it looks like a URL (e.g. web-search
-// fallback results), otherwise as plain text (local document / table names aren't links).
-function SourceLabel({ source }: { source: string }) {
-  const isUrl = /^https?:\/\//i.test(source);
-  if (isUrl) {
-    return (
-      <a
-        href={source}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={source}
-        className="inline-flex min-w-0 items-center gap-1 truncate text-base font-medium text-primary hover:underline"
-      >
-        <span className="truncate">{source}</span>
-        <ExternalLink className="h-3 w-3 shrink-0" />
-      </a>
-    );
-  }
-  return (
-    <span className="truncate text-base font-medium" title={source}>
-      {source}
-    </span>
-  );
-}
+const BUBBLE = "w-fit max-w-full rounded-[1.4rem] rounded-bl-md bg-bubble px-5 py-4";
 
-// The passages the answer was grounded on, or just the source names when there are none.
-function Sources({ response }: { response: ChatResponse }) {
-  const chunks = response.metadata.retrieved_chunks;
-  return (
-    <ul className="space-y-3">
-      {chunks.length > 0
-        ? chunks.map((c, i) => (
-            <li key={i}>
-              <div className="flex items-center justify-between gap-4">
-                <SourceLabel source={c.source || "unknown"} />
-                <span className="text-muted-foreground">{c.score.toFixed(2)}</span>
-              </div>
-              <p className="line-clamp-2 text-muted-foreground">{c.text}</p>
-            </li>
-          ))
-        : response.sources.map((s, i) => (
-            <li key={i} className="flex">
-              <SourceLabel source={s} />
-            </li>
-          ))}
-    </ul>
-  );
-}
+type Panel = { name: "sources"; only?: string } | { name: "query" } | { name: "how" } | null;
 
-// Everything beyond the answer itself stays closed until asked for, one panel at a time.
-function AnswerExtras({ response }: { response: ChatResponse }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const { route, executed_sql } = response.metadata;
-  const count = response.sources.length;
+export function MessageBubble({ message, isFirst, onApproveSql }: MessageBubbleProps) {
+  const [panel, setPanel] = useState<Panel>(null);
+  const response = message.role === "assistant" ? message.response : null;
 
-  const panels: [string, ReactNode][] = [];
-  if (route === "sql" && executed_sql) {
-    panels.push([
-      "SQL query",
-      <pre className="whitespace-pre-wrap text-sm leading-relaxed">
-        <code>{executed_sql}</code>
-      </pre>,
-    ]);
-  } else if (count > 0) {
-    panels.push([`${count} source${count === 1 ? "" : "s"}`, <Sources response={response} />]);
-  }
-  panels.push(["Details", <TracePanel response={response} />]);
-
-  return (
-    <div className="space-y-3">
-      <div className="flex gap-5">
-        {panels.map(([label]) => (
+  const components = useMemo<Components>(
+    () => ({
+      pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+      code: ({ className, children }) => (
+        <code>{className === "language-sql" ? colourSql(String(children)) : children}</code>
+      ),
+      a: ({ href = "", children }) => {
+        if (!href.startsWith(CITE_PREFIX)) {
+          return (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-4">
+              {children}
+            </a>
+          );
+        }
+        const cited = decodeURIComponent(href.slice(CITE_PREFIX.length));
+        const source = response ? findSource(cited, response.sources) : undefined;
+        return (
           <button
-            key={label}
             type="button"
-            aria-expanded={open === label}
-            onClick={() => setOpen(open === label ? null : label)}
-            className={cn(
-              "rounded-sm py-1 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              open === label ? "text-foreground underline" : "text-muted-foreground",
-            )}
+            disabled={!source}
+            onClick={() =>
+              setPanel((p) => (p?.name === "sources" && p.only === source ? null : { name: "sources", only: source }))
+            }
+            className="mx-0.5 whitespace-nowrap rounded-md bg-marker px-1.5 py-0.5 align-baseline text-[0.8125rem] font-semibold leading-5 text-marker-foreground transition enabled:hover:brightness-95"
           >
-            {label}
+            {children}
           </button>
-        ))}
-      </div>
-      {panels.find(([label]) => label === open)?.[1]}
-    </div>
+        );
+      },
+    }),
+    [response],
   );
-}
 
-export function MessageBubble({ message, onApproveSql }: MessageBubbleProps) {
   if (message.role === "user") {
     return (
-      <p className="mt-6 max-w-[80%] self-end whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground [overflow-wrap:anywhere] first:mt-0">
+      <p
+        data-question
+        className={cn(
+          "max-w-[85%] self-end whitespace-pre-wrap rounded-[1.4rem] rounded-br-md bg-foreground px-5 py-3 text-lg font-medium leading-snug text-background [overflow-wrap:anywhere] sm:max-w-[70%]",
+          // the first question arrives from the ask box instead
+          !isFirst && "mt-8",
+          !isFirst && !message.saved && "ask-in",
+        )}
+      >
         {message.text}
       </p>
     );
   }
 
-  const { response, error, streamedText } = message;
+  const { error, streamedText } = message;
 
   if (error) {
     return (
-      <p role="alert" className="max-w-[90%] self-start text-destructive">
+      <p role="alert" className={cn(BUBBLE, "self-start font-medium text-destructive")}>
         {error}
       </p>
     );
   }
 
-  const text = response ? response.answer || "_(empty answer)_" : streamedText;
-  // A greeting or a query still waiting for approval has no answer to explain or improve.
-  const isAnswer = response && !response.pending_sql && response.metadata.route !== "chitchat";
+  const text = response ? response.answer || "No answer came back. Try asking again." : streamedText;
+
+  if (!text && !response) {
+    return (
+      <p role="status" className="self-start px-2 py-3 text-muted-foreground">
+        <Spinner />
+        <span className="sr-only">Working on the answer</span>
+      </p>
+    );
+  }
+
+  if (response?.pending_sql) {
+    const { pending_sql } = response;
+    return (
+      <div className={cn(BUBBLE, "self-start sm:max-w-[44rem]")}>
+        <SqlApprovalCard block={pending_sql} onDecision={(ok) => onApproveSql(pending_sql.query_id, ok)} />
+      </div>
+    );
+  }
+
+  // A greeting or a refusal has no answer to explain.
+  const isAnswer = response && !["chitchat", "off_topic"].includes(response.metadata.route);
   const isWeak = isAnswer && response.metadata.route === "rag" && response.confidence < WEAK_CONFIDENCE;
+  const sql = response?.metadata.route === "sql" ? response.metadata.executed_sql : null;
+  const count = response?.sources.length ?? 0;
+
+  const tabs: { label: string; panel: NonNullable<Panel> }[] = [];
+  if (sql) tabs.push({ label: "Query", panel: { name: "query" } });
+  else if (count > 0) tabs.push({ label: count === 1 ? "1 source" : `${count} sources`, panel: { name: "sources" } });
+  tabs.push({ label: "How this was answered", panel: { name: "how" } });
 
   return (
-    <div className="w-full max-w-[90%] space-y-3 self-start">
-      {!text && !response && (
-        <p role="status" className="py-2 text-primary">
-          <Spinner />
-          <span className="sr-only">Working on the answer</span>
-        </p>
-      )}
-      {response?.pending_sql ? (
-        <SqlApprovalCard
-          block={response.pending_sql}
-          onDecision={(approved) => onApproveSql(response.pending_sql!.query_id, approved)}
-        />
-      ) : (
-        text && (
-          <div className="prose-chat w-fit rounded-2xl rounded-bl-sm border bg-card px-4 py-3">
-            <Markdown>{text}</Markdown>
-          </div>
-        )
-      )}
-      {isWeak && (
-        <p className="text-muted-foreground">
+    <div className="w-full max-w-[44rem] space-y-3 self-start">
+      <div className={cn(BUBBLE, "prose-chat text-[1.0625rem]")}>
+        <Markdown components={components}>{linkCitations(text ?? "", !response)}</Markdown>
+      </div>
+      {isWeak && !response.metadata.crag_triggered && (
+        <p className="px-1 text-muted-foreground">
           The sources only partly cover this question, so check them before relying on it.
         </p>
       )}
-      {isAnswer && <AnswerExtras response={response} />}
+      {isAnswer && (
+        <div className="flex gap-1">
+          {tabs.map(({ label, panel: target }) => {
+            const open = panel?.name === target.name;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-expanded={open}
+                onClick={() => setPanel(open ? null : target)}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-[0.9375rem] font-medium transition-colors hover:bg-bubble hover:text-foreground",
+                  open ? "bg-bubble text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {response && panel?.name === "sources" && <Sources response={response} only={panel.only} />}
+      {sql && panel?.name === "query" && <Query sql={sql} />}
+      {response && panel?.name === "how" && <HowAnswered response={response} />}
     </div>
   );
 }

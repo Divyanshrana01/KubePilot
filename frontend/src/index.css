@@ -1,56 +1,34 @@
-@import "@fontsource/alegreya/latin-500.css";
-@import "@fontsource/alegreya/latin-700.css";
-@import "@fontsource/alegreya/latin-500-italic.css";
-@import "@fontsource/alegreya-sans/latin-400.css";
-@import "@fontsource/alegreya-sans/latin-400-italic.css";
-@import "@fontsource/alegreya-sans/latin-500.css";
-@import "@fontsource/alegreya-sans/latin-700.css";
+@import "@fontsource-variable/mona-sans/wdth.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Pale sea blue and one magenta accent, as on a nautical chart. `.dark` is its night palette. */
+/* Black on white. Yellow marks what can be pressed. `.dark` is the same page inverted. */
 @layer base {
   :root {
-    --background: 197 45% 97%;
-    --foreground: 199 55% 16%;
-    --card: 0 0% 100%;
-    --card-foreground: 199 55% 16%;
-    --primary: 319 73% 37%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 197 42% 90%;
-    --secondary-foreground: 199 55% 16%;
-    --muted: 197 42% 92%;
-    --muted-foreground: 199 28% 34%;
-    --accent: 197 42% 90%;
-    --accent-foreground: 199 55% 16%;
-    --destructive: 4 66% 42%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 197 30% 80%;
-    --input: 197 24% 52%;
-    --ring: 319 73% 37%;
-    --radius: 0.375rem;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 4%;
+    --bubble: 0 0% 95.5%;
+    --marker: 48 100% 61%;
+    --marker-foreground: 0 0% 4%;
+    --evidence: 50 100% 91%;
+    --muted-foreground: 0 0% 38%;
+    --code: 0 0% 7%;
+    --code-foreground: 0 0% 93%;
+    --destructive: 356 72% 42%;
+    --border: 0 0% 84%;
   }
 
   .dark {
-    --background: 200 56% 10%;
-    --foreground: 195 35% 91%;
-    --card: 200 50% 14%;
-    --card-foreground: 195 35% 91%;
-    --primary: 325 82% 73%;
-    --primary-foreground: 320 60% 12%;
-    --secondary: 200 44% 20%;
-    --secondary-foreground: 195 35% 91%;
-    --muted: 200 44% 18%;
-    --muted-foreground: 196 22% 70%;
-    --accent: 200 44% 20%;
-    --accent-foreground: 195 35% 91%;
-    --destructive: 6 85% 72%;
-    --destructive-foreground: 6 60% 12%;
-    --border: 200 38% 24%;
-    --input: 199 26% 46%;
-    --ring: 325 82% 73%;
+    --background: 0 0% 5%;
+    --foreground: 0 0% 96%;
+    --bubble: 0 0% 13%;
+    --evidence: 46 40% 17%;
+    --muted-foreground: 0 0% 68%;
+    --code: 0 0% 0%;
+    --destructive: 356 90% 76%;
+    --border: 0 0% 26%;
   }
 
   * {
@@ -61,27 +39,118 @@
     margin: 0;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-family: "Alegreya Sans", system-ui, sans-serif;
-    font-size: 1.0625rem;
+    font-family: "Mona Sans Variable", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--foreground));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .wordmark {
+    font-weight: 750;
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
+  }
+
+  /* The name stretches to its full width once, on the first load. */
+  .headline {
+    font-size: clamp(3.4rem, 9.5vw, 5.75rem);
+    font-weight: 750;
+    font-stretch: 75%;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    margin-left: -0.045em; /* lines the K up with the text below */
+    transition: font-stretch 800ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  .headline.wide {
+    font-stretch: 112%;
+  }
+
+  .ask-in {
+    transform-origin: 100% 100%;
+    animation: ask-in 260ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  .unroll {
+    animation: unroll 240ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+
+  /* The ask box looks the same on the opening screen and in the chat, so it can travel between them. */
+  .ask-box {
+    border-radius: 1.4rem;
+    background: hsl(var(--background));
+    box-shadow:
+      0 0 0 1.5px hsl(var(--border)),
+      0 12px 32px -16px rgb(0 0 0 / 0.28);
+    transition: box-shadow 150ms;
+  }
+  .ask-box:focus-within {
+    box-shadow:
+      0 0 0 2px hsl(var(--foreground)),
+      0 12px 32px -16px rgb(0 0 0 / 0.28);
+  }
+}
+
+@keyframes ask-in {
+  from {
+    transform: translateY(1.5rem) scale(0.9);
+    opacity: 0;
+  }
+}
+@keyframes unroll {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headline {
+    transition: none;
+  }
+  .ask-in,
+  .unroll {
+    animation: none;
+  }
+}
+
+/* SQL colours. Code blocks are dark by day and by night, so one set does both. */
+.sql-keyword {
+  color: #7cc4ff;
+  font-weight: 600;
+}
+.sql-function {
+  color: #cdb0ff;
+}
+.sql-string {
+  color: #93e2a4;
+}
+.sql-number {
+  color: #ffbd78;
+}
+.sql-symbol {
+  color: #ff93a9;
+}
+.sql-comment {
+  color: #a3a3a3;
 }
 
 /* Markdown answer formatting */
 .prose-chat {
-  line-height: 1.55;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.prose-chat p {
-  margin: 0 0 0.75rem;
-}
-.prose-chat p:last-child {
-  margin-bottom: 0;
+.prose-chat > * + * {
+  margin-top: 0.85rem;
 }
 .prose-chat ul,
 .prose-chat ol {
-  margin: 0 0 0.75rem;
-  padding-left: 1.25rem;
+  padding-left: 1.35rem;
 }
 .prose-chat ul {
   list-style: disc;
@@ -89,20 +158,38 @@
 .prose-chat ol {
   list-style: decimal;
 }
+.prose-chat li + li {
+  margin-top: 0.35rem;
+}
+.prose-chat li::marker {
+  color: hsl(var(--muted-foreground));
+}
+.prose-chat h1,
+.prose-chat h2,
+.prose-chat h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.prose-chat strong {
+  font-weight: 700;
+}
 .prose-chat code {
-  background: hsl(var(--muted));
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.2rem;
-  font-size: 0.85em;
+  background: hsl(var(--foreground) / 0.08);
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.875em;
 }
-.prose-chat pre {
-  background: hsl(var(--muted));
-  padding: 0.75rem;
-  border-radius: var(--radius);
+.code-block {
+  background: hsl(var(--code));
+  color: hsl(var(--code-foreground));
+  padding: 1rem 3.25rem 1rem 1.1rem;
+  border-radius: 0.85rem;
   overflow-x: auto;
-  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
 }
-.prose-chat pre code {
+.code-block code {
   background: transparent;
   padding: 0;
+  font-size: inherit;
 }

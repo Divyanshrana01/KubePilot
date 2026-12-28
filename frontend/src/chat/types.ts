@@ -4,6 +4,8 @@ export interface UserMessage {
   id: string;
   role: "user";
   text: string;
+  // loaded from a saved chat, so it doesn't animate in
+  saved?: boolean;
 }
 
 export interface AssistantMessage {

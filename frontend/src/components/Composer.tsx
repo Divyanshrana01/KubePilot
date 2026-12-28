@@ -1,7 +1,6 @@
-import type { KeyboardEvent } from "react";
-import { SendHorizonal } from "lucide-react";
+import { forwardRef, useRef, type KeyboardEvent } from "react";
+import { ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 interface ComposerProps {
@@ -9,33 +8,49 @@ interface ComposerProps {
   onChange: (v: string) => void;
   onSend: () => void;
   busy: boolean;
+  className?: string;
 }
 
-export function Composer({ value, onChange, onSend, busy }: ComposerProps) {
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (value.trim() && !busy) onSend();
-    }
-  }
+// Opening the page should not pop up the keyboard on a phone.
+const canAutoFocus = window.matchMedia("(hover: hover)").matches;
 
-  return (
-    <div className="mx-auto max-w-2xl space-y-3 pb-5 pt-2">
-      <div className="flex items-end gap-2">
-        <Textarea
+export const Composer = forwardRef<HTMLDivElement, ComposerProps>(
+  ({ value, onChange, onSend, busy, className }, ref) => {
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+
+    function submit() {
+      if (value.trim() && !busy) onSend();
+      else inputRef.current?.focus();
+    }
+
+    function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        submit();
+      }
+    }
+
+    return (
+      <div
+        ref={ref}
+        className={cn("ask-box flex items-end gap-2 p-2", className)}
+      >
+        <textarea
+          ref={inputRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           aria-label="Your question"
           placeholder="Ask a question"
           rows={1}
-          className={cn("max-h-40", busy && "opacity-60")}
-          disabled={busy}
+          autoFocus={canAutoFocus}
+          className="max-h-44 min-h-12 flex-1 resize-none bg-transparent px-3 py-2.5 text-lg leading-7 !outline-none [field-sizing:content] placeholder:text-muted-foreground"
         />
-        <Button size="icon" className="h-11 w-11 shrink-0" aria-label="Ask" onClick={onSend} disabled={busy || !value.trim()}>
-          <SendHorizonal className="h-4 w-4" />
+        <Button size="icon" aria-label="Ask" onClick={submit} disabled={busy}>
+          <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
         </Button>
       </div>
-    </div>
-  );
-}
+    );
+  },
+);
+Composer.displayName = "Composer";

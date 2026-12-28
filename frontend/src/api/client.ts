@@ -1,7 +1,9 @@
 import type {
   AuthResponse,
   ChatResponse,
+  ChatSummary,
   QueryRequest,
+  SavedTurn,
   SQLApprovalRequest,
 } from "./types";
 
@@ -56,7 +58,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(res.status, detail);
   }
 
-  return res.json() as Promise<T>;
+  // 204: done, with nothing to send back
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 export const api = {
@@ -81,6 +84,22 @@ export const api = {
     });
   },
 
+  chats(): Promise<ChatSummary[]> {
+    return request<ChatSummary[]>("/chats");
+  },
+
+  chat(id: string): Promise<SavedTurn[]> {
+    return request<SavedTurn[]>(`/chats/${id}`);
+  },
+
+  renameChat(id: string, title: string): Promise<void> {
+    return request<void>(`/chats/${id}`, { method: "PATCH", body: JSON.stringify({ title }) });
+  },
+
+  deleteChat(id: string): Promise<void> {
+    return request<void>(`/chats/${id}`, { method: "DELETE" });
+  },
+
   approveSql(body: SQLApprovalRequest): Promise<ChatResponse> {
     return request<ChatResponse>("/query/sql/execute", {
       method: "POST",
@@ -95,6 +114,8 @@ export interface StreamHandlers {
   onToken?: (text: string) => void;
   onDone?: (response: ChatResponse) => void;
   onError?: (err: ApiError) => void;
+  // arrives after onDone, while the stream is still open
+  onTitle?: (title: string) => void;
 }
 
 // Map a `done` SSE event (ChatResponse fields at the top level) onto a full ChatResponse,
@@ -178,6 +199,9 @@ export async function queryStream(
           break;
         case "done":
           handlers.onDone?.(toChatResponse(ev));
+          break;
+        case "title":
+          handlers.onTitle?.(ev.title as string);
           break;
         case "error":
           handlers.onError?.(new ApiError(500, (ev.detail as string) ?? "stream error"));

@@ -3,6 +3,19 @@
 
 export interface QueryRequest {
   question: string;
+  // the saved chat this question belongs to
+  chat_id?: string;
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+}
+
+export interface SavedTurn {
+  id: number;
+  question: string;
+  response: ChatResponse;
 }
 
 export interface RetrievedChunkPreview {

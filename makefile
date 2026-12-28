@@ -1,4 +1,4 @@
-.PHONY: help install sync seed seed-data api streamlit eval eval-baseline eval-hybrid eval-rerank eval-hyde eval-crag eval-all eval-diff test lint format
+.PHONY: bench-ingest bench bench-answers bench-test help install sync seed seed-data api streamlit eval eval-baseline eval-hybrid eval-rerank eval-hyde eval-crag eval-all eval-diff test lint format
 
 
 help:
@@ -11,6 +11,7 @@ help:
 	@echo "  make api           — start FastAPI backend (:8000)"
 	@echo "  make streamlit     — start Streamlit UI (:8501)"
 	@echo "  make eval          — run baseline + all + diff"
+	@echo "  make bench         — step-by-step retrieval ablation (README improvement log)"
 	@echo "  make test          — run pytest"
 	@echo "  make lint          — run ruff check"
 	@echo "  make format        — run ruff format"
@@ -80,6 +81,29 @@ lint:
 
 format:
 	uv run ruff format .
+
+
+# retrieval/generation ablation behind the README improvement log.
+# redis is disabled so runs are independent; voyage steps take ~20 min on the free tier.
+BENCH = UPSTASH_REDIS_URL= uv run python -m eval.bench
+SEED = uv run python -c "from scripts.seed_db import seed_docs; seed_docs()"
+
+bench-ingest:
+	UPSTASH_REDIS_URL= CHUNK_HEADINGS=false QDRANT_COLLECTION_NAME=documents_plain $(SEED)
+	UPSTASH_REDIS_URL= CHUNK_HEADINGS=true QDRANT_COLLECTION_NAME=documents_headings $(SEED)
+
+bench:
+	$(BENCH) retrieval --split dev --steps 0-naive,1-headings,2-hybrid,3a-minilm,3b-bge,3c-voyage,3d-dense-voyage,4-hyde
+
+bench-answers:
+	$(BENCH) retrieval --split dev --steps 0-naive,2-hybrid,3b-bge,3c-voyage
+	$(BENCH) answers --split dev --steps 0-naive,2-hybrid,3b-bge,3c-voyage,5-crag,6b-self-rag-reretrieve
+	$(BENCH) retrieval --split oos --steps 0-naive,3c-voyage
+	$(BENCH) answers --split oos --steps 0-naive,3c-voyage,5-crag
+
+bench-test:
+	$(BENCH) retrieval --split test --steps 0-naive,3c-voyage
+	$(BENCH) answers --split test --steps 0-naive,5-crag
 
 
 eval-legacy:

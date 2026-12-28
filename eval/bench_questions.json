@@ -1,0 +1,779 @@
+[
+ {
+  "id": "g-001",
+  "question": "What is cluster-level logging in Kubernetes?",
+  "reference": "Cluster-level logging in Kubernetes refers to the concept of having logs stored separately from nodes, pods, or containers, with an independent lifecycle. This requires a separate backend to store, analyze, and query logs, as Kubernetes does not provide a native storage solution for log data.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-002",
+  "question": "Why does a higher avg10 compared to avg300 indicate a recent surge in CPU resource contention?",
+  "reference": "A higher avg10 compared to avg300 suggests a recent increase in resource contention because avg10 measures CPU stall time over the last 10 seconds, while avg300 measures it over the last 300 seconds. A significant difference indicates a recent spike rather than a long-term issue.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-003",
+  "question": "How can I monitor the performance of storage operations on my cloud provider?",
+  "reference": "Starting from Kubernetes 1.7, detailed metrics are available for storage operations on cloud providers like GCE, AWS, Vsphere, and OpenStack. These metrics can help monitor the health of persistent volume operations.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-005",
+  "question": "Why is it recommended to recreate pods when a ConfigMap is deleted?",
+  "reference": "When a ConfigMap is deleted, existing Pods maintain a mount point to the deleted ConfigMap. Therefore, it is recommended to recreate these pods to ensure they are properly configured.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-006",
+  "question": "How can I manage short-lived session tokens for my applications running in a cluster?",
+  "reference": "You can deploy an operator that retrieves short-lived session tokens from an external service and creates Secret objects based on those tokens. This allows Pods to use the tokens while the operator ensures they remain valid, without the Pods needing to know the details of token management.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-007",
+  "question": "How can I use a Secret as an environment variable in a Kubernetes Pod?",
+  "reference": "To use a Secret as an environment variable in a Kubernetes Pod, add an environment variable for each Secret key you want to use to the env[].valueFrom.secretKeyRef field in your Pod specification. Additionally, modify your image and/or command line so that the program looks for values in the specified environment variables.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-014",
+  "question": "How are device and storage quotas managed in Kubernetes namespaces?",
+  "reference": "Device quotas in Kubernetes count all devices requested from resource claims or extended resources towards the defined quotas. Storage quotas can limit the total storage sum for volumes in a namespace and can also restrict storage resource consumption based on associated StorageClass.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-016",
+  "question": "What is the role of kube-scheduler in Kubernetes?",
+  "reference": "Kube-scheduler is the default scheduler for Kubernetes, responsible for selecting an optimal node to run newly created or unscheduled pods. It operates as part of the control plane and can be replaced with a custom scheduler if needed.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-017",
+  "question": "How does kube-scheduler determine which node to assign a pod to?",
+  "reference": "Kube-scheduler assigns a pod to a node through a two-step process: filtering and scoring. The filtering step identifies nodes where the pod can be feasibly scheduled based on resource availability and other constraints. In the scoring step, nodes that passed filtering are ranked based on scoring rules, and the pod is assigned to the node with the highest score.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-018",
+  "question": "How can I enable support for a separate storage system for container images and runtime in Kubernetes?",
+  "reference": "To enable support for a separate storage system for container images and runtime, you need to use the Kubernetes v1.36 release with the KubeletSeparateDiskGC feature gate enabled. Additionally, only CRI-O version 1.29 or higher offers support for this feature.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-019",
+  "question": "What does the --system-reserved flag do in Kubernetes?",
+  "reference": "The --system-reserved flag reserves a specified amount of memory for the system, in this case, 1.5GiB. This reservation is 10% of the total memory plus the eviction threshold amount, helping to prevent node-pressure evictions.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-020",
+  "question": "Why might a preemptor Pod not be scheduled immediately after preempting other Pods?",
+  "reference": "A preemptor Pod might not be scheduled immediately because while it is waiting for the victim Pods to terminate, a higher priority Pod could be created that fits on the same Node. In such cases, the scheduler will prioritize scheduling the higher priority Pod over the preemptor Pod.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-025",
+  "question": "What is a recommended practice for assigning permissions in Kubernetes RBAC to minimize security risks?",
+  "reference": "A recommended practice for assigning permissions in Kubernetes RBAC is to follow the principle of least privilege by assigning minimal rights necessary for users and service accounts. Permissions should be assigned at the namespace level using RoleBindings instead of ClusterRoleBindings to limit access to specific namespaces, and wildcard permissions should be avoided.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-027",
+  "question": "What happens to requests that don't match any specified paths or hosts?",
+  "reference": "Requests that do not match any specified paths or hosts are sent to a default backend. This default backend is often configured in the Ingress controller and is not specified in the Ingress resources. If no rules are specified, the default backend must be defined to handle such requests.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-029",
+  "question": "How can I enforce a default policy to block all outgoing traffic from pods in a Kubernetes namespace?",
+  "reference": "You can enforce a default policy to block all outgoing traffic by creating a NetworkPolicy that selects all pods in the namespace and specifies no allowed egress traffic. This ensures that pods not covered by other NetworkPolicies will also be restricted from sending egress traffic.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-030",
+  "question": "How can I direct traffic from an external source to my application running on different machines?",
+  "reference": "Traffic from the external load balancer is directed at the backend Pods, and the cloud provider decides how it is load balanced. Kubernetes typically starts by making changes equivalent to requesting a service that opens a specific port on each machine, and then configures the external load balancer to forward traffic to that port.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-031",
+  "question": "How can I specify a custom port number for a NodePort Service in Kubernetes?",
+  "reference": "To specify a custom port number for a NodePort Service, you can set a value in the nodePort field. The control plane will attempt to allocate that port or report a failure if there's a collision. Ensure the port number is within the configured range for NodePort use.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-032",
+  "question": "Why does kubectl port-forward fail for services without selectors?",
+  "reference": "The kubectl port-forward command fails for services without selectors because the Kubernetes API server is designed to prevent unauthorized access to endpoints by not acting as a proxy in such cases.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-034",
+  "question": "What happens if I specify different values for the dataSource and dataSourceRef fields in Kubernetes?",
+  "reference": "If different values are specified for the dataSource and dataSourceRef fields, it will result in a validation error because both fields must always have the same contents.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-035",
+  "question": "How can I monitor the status of a resize operation on a Persistent Volume Claim in Kubernetes?",
+  "reference": "You can monitor the status of a resize operation by watching .status.allocatedResourceStatuses and events on the Persistent Volume Claim (PVC).",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-036",
+  "question": "How can I tell if my storage unit is protected and what happens when I no longer need it?",
+  "reference": "You can tell if your storage unit is protected if its status is 'Terminating' and the finalizers list includes 'kubernetes.io/pv-protection'. When you no longer need the storage unit, you can delete the claim, and the cluster will handle the storage unit based on its reclaim policy, which can be to retain, recycle, or delete it.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-038",
+  "question": "Why do I need an external provisioner to create a StorageClass for NFS in Kubernetes?",
+  "reference": "Kubernetes does not include an internal NFS provisioner, so an external provisioner is required to create a StorageClass for NFS.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-039",
+  "question": "How can I ensure my existing storage setup remains unchanged when a new default is configured?",
+  "reference": "To keep your existing storage setup unchanged when a new default is configured, you need to set the storage class name of your existing storage to an empty string. This ensures that it continues to bind to storage with the same class name, even if a new default is set.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-044",
+  "question": "How does setting the old ReplicaSets field to zero affect the ability to rollback a Deployment?",
+  "reference": "Setting the old ReplicaSets field to zero means that all old ReplicaSets with zero replicas will be cleaned up, which results in the inability to rollback to previous Deployment revisions since their history is removed.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-045",
+  "question": "How can I ensure that three identical instances of my application are running?",
+  "reference": "You can specify the number of identical instances by setting the replicas field to 3, which will create three replicated Pods.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-046",
+  "question": "What happens when you specify completions with .spec.completions in a Kubernetes Job?",
+  "reference": "When you specify completions with .spec.completions, each Pod created by the Job controller has an identical specification. This means that all pods for a task will have the same command line, image, volumes, and almost the same environment variables.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-047",
+  "question": "Why does Kubernetes terminate all pending or running Pods when a Job fails?",
+  "reference": "When a Job fails, either due to the Pod failure policy or the Pod backoff failure policy, Kubernetes terminates all Pods in that Job that are still pending or running to ensure that no further resources are consumed by a failed Job.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-049",
+  "question": "What happens when you set .spec.completionMode to 'Indexed' in a Kubernetes Job?",
+  "reference": "When .spec.completionMode is set to 'Indexed', each Pod in the Job receives a unique index within the range from 0 to .spec.completions-1.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-050",
+  "question": "How does the StatefulSet controller handle pod updates when maxUnavailable is greater than 1?",
+  "reference": "When maxUnavailable is greater than 1, the StatefulSet controller can terminate and create up to maxUnavailable Pods simultaneously, a process known as 'bursting'. This approach can speed up updates but may result in Pods becoming ready out of order, which might not be suitable for applications that require strict ordering.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-051",
+  "question": "How can I ensure that my pods shut down in a specific order and gracefully?",
+  "reference": "To ensure ordered and graceful termination of the pods, you can scale the StatefulSet down to 0 before deletion.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-052",
+  "question": "What are the two main ways Pods are used in a Kubernetes cluster?",
+  "reference": "Pods in a Kubernetes cluster are used in two main ways: running a single container per Pod, which is the most common use case, and running multiple containers that need to work together within a single Pod.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-054",
+  "question": "How can I increase the detail level of logs and see more information about system changes and HTTP requests?",
+  "reference": "You can increase the detail level of logs by adjusting the verbosity level. For most systems, a verbosity level of 3 is recommended. Levels 4 to 9 provide more detailed information, such as changes, debug information, trace level details, requested resources, HTTP request headers, and HTTP request contents.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-055",
+  "question": "How can I display all metadata fields for pods across all namespaces using kubectl?",
+  "reference": "You can display all metadata fields for pods across all namespaces using the command: kubectl get pods -A -o=custom-columns='DATA:metadata.*'.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-056",
+  "question": "How can I disable server-side printing when using the kubectl get command?",
+  "reference": "To disable server-side printing, add the --server-print=false flag to the kubectl get command.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-059",
+  "question": "How do ImagePullSecrets and Secrets differ in their usage with ServiceAccounts in Kubernetes?",
+  "reference": "ImagePullSecrets are used by the kubelet to pull images for pods that reference a ServiceAccount, while Secrets can be mounted in the pod and are a list of secrets that pods running with the ServiceAccount are allowed to use.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-062",
+  "question": "How does the 'Cluster' external traffic policy differ from the 'Local' policy in Kubernetes services?",
+  "reference": "'Cluster' routes traffic to all endpoints evenly, while 'Local' routes traffic only to endpoints on the same node as the client pod, dropping traffic if there are no local endpoints.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-066",
+  "question": "What happens if I try to set an environment variable using a key that doesn't exist?",
+  "reference": "If optional is set to true and the specified key does not exist, the environment variable will not be set in the Pod's containers. If optional is set to false and the specified key does not exist, an error will be returned during Pod creation.",
+  "style": "plain",
+  "split": "dev"
+ },
+ {
+  "id": "g-067",
+  "question": "What happens if a container crashes or exits in relation to the PreStop hook in Kubernetes?",
+  "reference": "The handler for the PreStop hook is not called if the container crashes or exits. The termination grace period countdown for the Pod begins before the PreStop hook is executed, and the container will terminate within this period unless delayed by finalizers.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-076",
+  "question": "How does the kubelet determine if a container is healthy using a liveness probe with the command cat /tmp/healthy?",
+  "reference": "The kubelet runs the command cat /tmp/healthy in the container. If the command succeeds and returns 0, the container is considered healthy. If it returns a non-zero value, the kubelet restarts the container.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-077",
+  "question": "How does Kubernetes use liveness and readiness probes to manage container health and traffic?",
+  "reference": "Kubernetes uses liveness probes to check if a container is running properly; if the probe fails, the container is restarted. Readiness probes determine if a container is ready to receive traffic; if the probe fails, the container is marked unready and does not receive traffic. Both probes can be configured to run at specific intervals, such as 15 seconds after startup and every 10 seconds thereafter.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-079",
+  "question": "How can I make a ConfigMap reference optional in a Kubernetes Pod specification?",
+  "reference": "To make a ConfigMap reference optional in a Kubernetes Pod specification, you can set the 'optional' field to true in the volume configuration that references the ConfigMap.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-080",
+  "question": "How does Kubernetes manage API tokens for ServiceAccounts and their associated Secrets?",
+  "reference": "Kubernetes automatically generates an API token for a ServiceAccount when an annotation is set, and stores it in the associated Secret. The control plane also removes tokens for ServiceAccounts that are deleted.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-082",
+  "question": "How should I update a single-instance stateful application in Kubernetes to avoid issues with rolling updates?",
+  "reference": "To update a single-instance stateful application, use the 'kubectl apply' command and set 'strategy: type: Recreate' in the Deployment configuration YAML file. This ensures that Kubernetes stops the existing pod before creating a new one, avoiding issues with rolling updates.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-085",
+  "question": "How can I increase the number of replicas in a Kubernetes Deployment to 4 using a YAML file?",
+  "reference": "You can increase the number of replicas in a Kubernetes Deployment to 4 by applying a YAML file that sets the 'replicas' field to 4. The YAML file should specify the Deployment kind, metadata with the deployment name, a selector with matchLabels, and a template for the pods, including the container image and ports. Apply the file using the 'kubectl apply -f' command.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-086",
+  "question": "How does Kubernetes support continuous deployment and high availability for applications?",
+  "reference": "Kubernetes ensures that containerized applications run as needed and have access to necessary resources, allowing for updates and deployments without downtime, which supports continuous deployment and high availability.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-088",
+  "question": "How can I store the name of a Pod in an environment variable using kubectl?",
+  "reference": "You can store the Pod name in an environment variable by using the command: export POD_NAME=$(kubectl get pods -o go-template --template '{{range .items}}{{.metadata.name}}{{\"\\n\"}}{{end}}').",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-094",
+  "question": "How do I scale a Kubernetes Deployment to have 4 replicas using kubectl?",
+  "reference": "Use the command 'kubectl scale deployments/kubernetes-bootcamp --replicas=4' to scale a Kubernetes Deployment to have 4 replicas.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-095",
+  "question": "How can I manually scale an existing application in Kubernetes using kubectl?",
+  "reference": "You can manually scale an existing application by creating a Deployment with multiple instances using the --replicas parameter in the kubectl create deployment command.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "g-097",
+  "question": "How can I roll back a Kubernetes deployment to the previous version if the new image version does not exist?",
+  "reference": "To roll back a Kubernetes deployment to the previous version when the new image version does not exist, use the command 'kubectl rollout undo deployments/kubernetes-bootcamp'. This command reverts the deployment to the last known working state.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-100",
+  "question": "How can I disable the automatic creation of service environment variables in a Pod?",
+  "reference": "You can disable the automatic creation of service environment variables by setting the enableServiceLinks flag to false in the pod specification.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-103",
+  "question": "How do I delete a Kubernetes service named 'nginx'?",
+  "reference": "To delete a Kubernetes service named 'nginx', use the command 'kubectl delete service nginx'.",
+  "style": "exact",
+  "split": "dev"
+ },
+ {
+  "id": "g-104",
+  "question": "How can I perform a canary rollout for a StatefulSet in Kubernetes?",
+  "reference": "To perform a canary rollout for a StatefulSet, you can decrement the partition specified in the updateStrategy. This involves patching the StatefulSet to adjust the partition value, which should match the highest existing ordinal for the StatefulSet. The control plane will then replace the Pod with the specified ordinal by performing a graceful delete followed by creating a new Pod.",
+  "style": "concept",
+  "split": "dev"
+ },
+ {
+  "id": "q-001",
+  "question": "What is a Pod in Kubernetes?",
+  "reference": "A Pod is the smallest deployable unit of computing in Kubernetes. It is a group of one or more containers with shared storage and network resources and a specification for how to run them.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-002",
+  "question": "What is a Kubernetes Deployment and what does it manage?",
+  "reference": "A Deployment provides declarative updates for Pods and ReplicaSets. You describe a desired state and the Deployment controller changes the actual state to match at a controlled rate, managing ReplicaSets, rollouts, rollbacks and scaling.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-004",
+  "question": "How do containers share resources within a Pod?",
+  "reference": "Containers in a Pod share a network namespace, including the IP address and ports, so they can talk over localhost. They can also share storage volumes specified by the Pod.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-006",
+  "question": "How does a StatefulSet differ from a Deployment for stateful applications?",
+  "reference": "A StatefulSet maintains a sticky, stable identity for each Pod, with stable network identifiers, stable persistent storage and ordered deployment and scaling. A Deployment treats its Pods as interchangeable and suits stateless applications.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-014",
+  "question": "How can I make sure a critical workload always has compute resources reserved?",
+  "reference": "Set resource requests so the scheduler reserves capacity for the Pod, and give the critical workload a high PriorityClass so it can preempt lower-priority Pods. Guaranteed Pods, whose requests equal limits, are evicted last.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-021",
+  "question": "Tell me about pods",
+  "reference": "Pods are the smallest deployable units in Kubernetes: one or more containers with shared storage and network. They are ephemeral and are usually created through workload resources such as Deployments, Jobs or StatefulSets.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-034",
+  "question": "What are Kubernetes DaemonSets used for?",
+  "reference": "A DaemonSet ensures that all or some nodes run a copy of a Pod. Typical uses are running a cluster storage daemon, a log collection daemon or a node monitoring daemon on every node.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "q-036",
+  "question": "What RBAC roles are recommended for restricting pod exec access?",
+  "reference": "Follow least privilege: grant minimal rights, prefer RoleBindings to ClusterRoleBindings, avoid wildcard permissions and avoid cluster-admin. Limit who can create workloads or exec into Pods in a namespace.",
+  "style": "golden",
+  "split": "dev"
+ },
+ {
+  "id": "g-000",
+  "question": "How can I view only the error messages from a running application in my cluster?",
+  "reference": "To fetch only the stderr log stream from a running application, you can run the command: kubectl get --raw \"/api/v1/namespaces/default/pods/counter-err/log?stream=Stderr\".",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-004",
+  "question": "What are the methods available to use a ConfigMap for configuring a container inside a Pod in Kubernetes?",
+  "reference": "There are four methods to use a ConfigMap for configuring a container inside a Pod: using it inside a container command and args, as environment variables for a container, adding a file in a read-only volume for the application to read, and writing code to run inside the Pod that uses the Kubernetes API to read a ConfigMap.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-011",
+  "question": "Why is Kubernetes considered a robust platform for managing containerized applications?",
+  "reference": "Kubernetes is a robust platform because it is portable, extensible, and open source, facilitating declarative configuration and automation. It benefits from a large, rapidly growing ecosystem and incorporates over 15 years of Google's experience with production workloads, along with community best practices.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-012",
+  "question": "How can I control how much CPU and memory a pod can use in a specific namespace?",
+  "reference": "You can control the CPU and memory usage of a pod in a specific namespace by using resource quotas. These quotas restrict the consumption and creation of cluster resources within the namespace.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-015",
+  "question": "How can I set limits on the amount of storage different classes can use in a namespace?",
+  "reference": "You can define quotas for different storage classes in a namespace by specifying the maximum storage for each class. For example, you can set a quota of 500Gi for a gold StorageClass and 100Gi for a bronze StorageClass.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-023",
+  "question": "How can Kubernetes be extended to implement custom policy controls?",
+  "reference": "Kubernetes provides extension mechanisms that allow ecosystem projects to implement their own policy controls on aspects such as source code review, container image approval, API access controls, and networking.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-024",
+  "question": "How can I prevent users from accessing sensitive data when they create new workloads?",
+  "reference": "When users are allowed to create workloads, they can access other resources in the same namespace, like sensitive data. To prevent this, enforce either the Baseline or Restricted Pod Security Standard, and use namespaces to separate resources with different trust levels.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-026",
+  "question": "How can I achieve the same result as modifying an Ingress resource without directly using it?",
+  "reference": "You can achieve the same outcome by using kubectl replace -f on a modified Ingress YAML file or by exposing a Service with Service.Type=LoadBalancer or Service.Type=NodePort.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-028",
+  "question": "How does NetworkPolicy apply to hostNetwork pods in Kubernetes?",
+  "reference": "NetworkPolicy behavior for hostNetwork pods is undefined, but there are two possibilities: the network plugin can either distinguish hostNetwork pod traffic and apply NetworkPolicy like it does for pod-network pods, or it cannot distinguish the traffic and ignores hostNetwork pods, treating their traffic like all other node IP traffic.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-033",
+  "question": "How can I make sure a part of my application is only accessible from within the cluster?",
+  "reference": "To ensure a part of your application is only accessible from within the cluster, you can use a Service with the type that exposes it on a cluster-internal IP. This is the default behavior when you don't specify a type for a Service.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-037",
+  "question": "What does it mean when a PVC's status is 'Terminating' and the Finalizers list includes 'kubernetes.io/pvc-protection'?",
+  "reference": "When a PVC's status is 'Terminating' and the Finalizers list includes 'kubernetes.io/pvc-protection', it indicates that the PVC is protected and the removal of the associated PV is postponed until the PVC is no longer bound.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-040",
+  "question": "How can I ensure that a DaemonSet Pod runs on each node using priority?",
+  "reference": "To ensure that a DaemonSet Pod runs on each node, set the .spec.template.spec.priorityClassName of the DaemonSet to a PriorityClass with a higher priority. This helps in preempting existing Pods if necessary.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-041",
+  "question": "Why would you use a DaemonSet in Kubernetes?",
+  "reference": "A DaemonSet is used when it is essential for a copy of a Pod to run on all or specific hosts, especially if it provides node-level functionality that supports other Pods on that node. For instance, network plugins may use DaemonSets to ensure proper cluster networking on each node.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-043",
+  "question": "What happens to ReplicaSets when I change the selector key value in a Kubernetes Deployment?",
+  "reference": "Changing the selector key value in a Kubernetes Deployment results in the existing ReplicaSet being orphaned and a new ReplicaSet being created. This occurs because the new Deployment does not match the old Pods, which lack the updated label.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-053",
+  "question": "What fields can be updated in a Kubernetes Pod and are there any restrictions on these updates?",
+  "reference": "In a Kubernetes Pod, you can update fields such as spec.containers[*].image, spec.initContainers[*].image, spec.activeDeadlineSeconds, spec.terminationGracePeriodSeconds, spec.tolerations, and spec.schedulingGates. For spec.tolerations, only new entries can be added. Updates to spec.activeDeadlineSeconds can involve setting an unassigned field to a positive number or changing it from a positive number to a smaller, non-negative number. Other fields can be updated through subresources, like the resize subresource for container resources.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-057",
+  "question": "How can I update specific fields of a resource using a merge process?",
+  "reference": "You can update one or more fields of a resource by using the strategic merge patch process with the command 'kubectl patch (-f FILENAME | TYPE NAME | TYPE/NAME) --patch PATCH [flags]'.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-060",
+  "question": "How can I store configuration data for my pods to use in Kubernetes?",
+  "reference": "You can store configuration data for your pods using a ConfigMap. A ConfigMap holds configuration data that pods can consume, and it is defined with the apiVersion 'v1' and kind 'ConfigMap'. It can include binary data and standard metadata.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-063",
+  "question": "What are the valid options for specifying how a service is exposed in a Kubernetes setup?",
+  "reference": "The valid options for specifying how a service is exposed are ExternalName, ClusterIP, NodePort, and LoadBalancer. The default option is ClusterIP.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-064",
+  "question": "What is the HTTP request to read the status of a specific Deployment in Kubernetes?",
+  "reference": "The HTTP request to read the status of a specific Deployment in Kubernetes is GET /apis/apps/v1/namespaces/{namespace}/deployments/{name}/status. You need to specify the 'name' and 'namespace' parameters in the path.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-065",
+  "question": "How does the maxUnavailable setting affect the number of pods during a rolling update in Kubernetes?",
+  "reference": "The maxUnavailable setting determines the maximum number of pods that can be unavailable during an update. It can be set as an absolute number or a percentage of desired pods. If set to a percentage, it is calculated by rounding down. This setting cannot be 0 if MaxSurge is also 0, and it defaults to 25%. For example, if set to 30%, the old ReplicaSet can be reduced to 70% of the desired pods when the update begins, ensuring that at least 70% of the desired pods are available at all times during the update.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-068",
+  "question": "What are the valid options for setting the seccomp profile type in Kubernetes, and what does each option mean?",
+  "reference": "The valid options for setting the seccomp profile type in Kubernetes are 'Localhost', 'RuntimeDefault', and 'Unconfined'. 'Localhost' uses a profile defined in a file on the node, 'RuntimeDefault' uses the container runtime's default profile, and 'Unconfined' means no seccomp profile is applied.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-070",
+  "question": "What are the restrictions on naming a Kubernetes namespace?",
+  "reference": "A Kubernetes namespace name can contain a maximum of 63 alphanumeric characters and dashes, but cannot include capital letters or consist solely of numbers.",
+  "style": "exact",
+  "split": "test"
+ },
+ {
+  "id": "g-071",
+  "question": "How can I access the Kubernetes Dashboard using kubectl on my local machine?",
+  "reference": "You can access the Kubernetes Dashboard using kubectl by running the command: kubectl -n kubernetes-dashboard port-forward svc/kubernetes-dashboard-kong-proxy 8443:443. This will make the Dashboard available at https://localhost:8443, but it can only be accessed from the machine where the command is executed.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-074",
+  "question": "How can I create separate namespaces for development and production environments in a Kubernetes cluster?",
+  "reference": "To create separate namespaces for development and production, you can define each namespace in a YAML file. For the development namespace, use the file namespace-dev.yaml with the specified configuration and create it using the command 'kubectl create -f https://k8s.io/examples/admin/namespace-dev.yaml'. Similarly, for the production namespace, use the file namespace-prod.yaml and create it with 'kubectl create -f https://k8s.io/examples/admin/namespace-prod.yaml'.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-078",
+  "question": "How can I create a configuration file from an environment file and view its details?",
+  "reference": "You can create a configuration file using the command 'kubectl create configmap game-config-env-file --from-env-file=configure-pod-container/configmap/game-env-file.properties'. To view its details, use 'kubectl get configmap game-config-env-file -o yaml'.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-081",
+  "question": "How can I create a temporary access key for a specific account in my system?",
+  "reference": "You can create a temporary access key for a specific account by using the command 'kubectl create token' followed by the account name. This will generate a time-limited token that can be used for authentication. You can also specify the token's duration with the --duration option, although the actual duration may vary.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-083",
+  "question": "How does setting clusterIP to None affect the DNS resolution for a Service with a single Pod?",
+  "reference": "Setting clusterIP to None allows the Service DNS name to resolve directly to the IP address of the Pod. This is optimal when there is only one Pod behind the Service and there is no intention to increase the number of Pods.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-089",
+  "question": "How can Windows users execute shell commands for deploying applications on Kubernetes?",
+  "reference": "Windows users need to use a POSIX-compatible shell such as Windows Subsystem for Linux (WSL) or Git Bash to run the shell commands for deploying applications on Kubernetes, as the default Windows Command Prompt and PowerShell are not compatible with certain constructs used in the commands.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-092",
+  "question": "How can I find and use the Node port to test if my Kubernetes app is accessible outside the cluster?",
+  "reference": "You can find the Node port by using the command 'kubectl describe services/kubernetes-bootcamp' and then create an environment variable called NODE_PORT with the value of the Node port. Use the command 'export NODE_PORT=\"$(kubectl get services/kubernetes-bootcamp -o go-template='{{(index .spec.ports 0).nodePort}}')\"' to set this variable. To test if the app is accessible, use curl with the Node's IP address and the externally exposed port.",
+  "style": "concept",
+  "split": "test"
+ },
+ {
+  "id": "g-096",
+  "question": "How can I update my application to a new version without causing any downtime?",
+  "reference": "You can update your application without downtime by using rolling updates, which ensure that traffic is only sent to Pods that can handle requests during the update process. This allows the application to remain available while new Pods are started and old Pods are removed.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-099",
+  "question": "How can I prevent pods from failing in the kube-system namespace while applying security standards?",
+  "reference": "To prevent pods from failing in the kube-system namespace, you should exempt this namespace from having security standards applied. This allows pods to run as privileged in the kube-system namespace.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "g-102",
+  "question": "How does the system update the group of related pods and handle any failures during the update?",
+  "reference": "The system updates the group of related pods in reverse order, terminating each one and waiting for it to be running and ready before moving to the next. If a pod fails during the update, it is restored to its existing version. Pods that have already been updated will be restored to the new version, while those not yet updated will revert to the previous version.",
+  "style": "plain",
+  "split": "test"
+ },
+ {
+  "id": "q-007",
+  "question": "Show me a Pod manifest with nodeSelector and explain when to use it",
+  "reference": "nodeSelector is a Pod spec field holding key-value labels that must match a node's labels for the Pod to be scheduled on that node. Use it to restrict Pods to particular nodes.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-009",
+  "question": "How long does a rolling update take in Kubernetes?",
+  "reference": "There is no fixed duration. A rolling update's pace depends on maxSurge and maxUnavailable, on how quickly new Pods become ready (minReadySeconds), and on progressDeadlineSeconds, which marks a stalled rollout as failed.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-010",
+  "question": "When will my pod be ready to serve traffic?",
+  "reference": "A Pod is ready for traffic when its containers are ready, as determined by readiness probes. Pods that are not ready are removed from Service load balancers.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-011",
+  "question": "What is the best practice for managing application secrets securely in Kubernetes?",
+  "reference": "Secrets are stored unencrypted in etcd by default and are only base64 encoded, so enable encryption at rest, use least-privilege RBAC rules for Secrets, restrict access to specific containers and consider external Secret stores.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-012",
+  "question": "How does Kubernetes decide which node is best to schedule a new pod onto?",
+  "reference": "kube-scheduler picks a node in two steps. Filtering finds the feasible nodes for the Pod and scoring ranks them; the Pod is assigned to the node with the highest score.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-013",
+  "question": "Is there a way to isolate network traffic between services in a cluster?",
+  "reference": "Yes. NetworkPolicies control traffic flow at the IP address or port level for Pods, with ingress and egress rules. A network plugin that supports NetworkPolicy is required.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-015",
+  "question": "How do I make sure my app keeps running even if a server dies?",
+  "reference": "Run the app through a Deployment with multiple replicas. If a node goes down or is deleted, the Deployment controller replaces the instance with one on another node in the cluster.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-016",
+  "question": "What stops a misbehaving tenant from using all the CPU on a shared computer?",
+  "reference": "A ResourceQuota limits aggregate resource consumption, such as CPU and memory, per namespace. A LimitRange constrains the resource allocations of individual Pods or containers in a namespace.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-035",
+  "question": "How do I expose a Kubernetes Deployment to external traffic?",
+  "reference": "Expose the Deployment with a Service, using type NodePort or LoadBalancer for external access, or use an Ingress to route external HTTP and HTTPS traffic to Services.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-039",
+  "question": "How do I configure a liveness probe with an HTTP endpoint to detect application deadlocks?",
+  "reference": "Define a livenessProbe with httpGet, giving a path and port, plus initialDelaySeconds and periodSeconds. A status code from 200 up to but not including 400 means success; otherwise the kubelet kills and restarts the container.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-040",
+  "question": "What are the security best practices for using RBAC and service accounts in Kubernetes?",
+  "reference": "Use least privilege, avoid wildcard and cluster-admin grants, prefer namespaced RoleBindings, minimise distribution of privileged tokens, and set automountServiceAccountToken to false where API access is not needed.",
+  "style": "golden",
+  "split": "test"
+ },
+ {
+  "id": "q-003",
+  "question": "My pod keeps restarting and crashing \u2014 how do I figure out what's wrong?",
+  "reference": "Run kubectl describe pod to see events and the last state, and kubectl logs --previous for the crashed container's output. Common causes are application errors, bad configuration, failing liveness probes and running out of memory.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-005",
+  "question": "What does error ErrImagePull mean and how do I fix it?",
+  "reference": "ErrImagePull means the kubelet could not pull the container image. Check the image name and tag, that the registry is reachable, and that imagePullSecrets are set for private registries.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-008",
+  "question": "Find the runbook that mentions 'OOMKilled'",
+  "reference": "OOMKilled means a container was terminated for exceeding its memory limit. Raise the memory limit or fix the application's memory usage.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-018",
+  "question": "Explain the theory of quantum entanglement.",
+  "reference": "Quantum entanglement is a phenomenon where particles share a joint quantum state, so measurement outcomes on one are correlated with the other regardless of distance. It does not allow faster-than-light communication.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-019",
+  "question": "What is the latest Kubernetes 1.34 release date and what new features did it ship?",
+  "reference": "Kubernetes v1.34 was released on 27 August 2025. Its headline feature is that the core of Dynamic Resource Allocation (DRA) became stable.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-020",
+  "question": "What are the steps to deploy ArgoCD on a fresh Kubernetes cluster?",
+  "reference": "Create the argocd namespace, apply the Argo CD install manifest with kubectl, expose or port-forward the argocd-server service, get the initial admin password and log in.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-033",
+  "question": "How do I debug a CrashLoopBackOff?",
+  "reference": "Use kubectl describe pod and kubectl logs --previous to find why the container keeps exiting, then fix the cause, such as an application error, bad configuration, a failing probe or insufficient memory.",
+  "style": "golden",
+  "split": "oos"
+ },
+ {
+  "id": "q-038",
+  "question": "How do I make my application handle more traffic automatically?",
+  "reference": "Use a HorizontalPodAutoscaler, which automatically changes the number of replicas of a workload based on observed metrics such as CPU utilisation.",
+  "style": "golden",
+  "split": "oos"
+ }
+]

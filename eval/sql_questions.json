@@ -1,0 +1,29 @@
+{
+  "tune": [
+    {"question": "How many critical incidents started in May 2026?", "answer": "SELECT count(*) FROM incidents WHERE severity='critical' AND started_at >= '2026-05-01' AND started_at < '2026-06-01'"},
+    {"question": "Which cluster had the most critical incidents?", "answer": "SELECT c.name FROM incidents i JOIN clusters c USING (cluster_id) WHERE severity='critical' GROUP BY c.name ORDER BY count(*) DESC, c.name LIMIT 1"},
+    {"question": "How many alerts came from pods in the auth namespace?", "answer": "SELECT count(*) FROM alerts a JOIN pods p ON p.pod_id=a.source_pod_id WHERE p.namespace='auth'"},
+    {"question": "What is the average response time of each on-call engineer? Show the fastest one.", "answer": "SELECT engineer FROM oncall_logs GROUP BY 1 ORDER BY avg(response_time_mins) LIMIT 1"},
+    {"question": "How many pods run on nodes that are not ready?", "answer": "SELECT count(*) FROM pods p JOIN nodes n USING (node_id) WHERE n.status='NotReady'"},
+    {"question": "Which 3 services had the most critical incidents?", "answer": null},
+    {"question": "How many incidents were caused by each deployment?", "answer": null},
+    {"question": "What did our clusters cost last month?", "answer": null},
+    {"question": "Which team owns the search-service deployment?", "answer": null}
+  ],
+  "held_out": [
+    {"question": "What is the average MTTR of high severity incidents?", "answer": "SELECT avg(mttr_minutes) FROM incidents WHERE severity='high'"},
+    {"question": "How many nodes are in production clusters?", "answer": "SELECT count(*) FROM nodes n JOIN clusters c USING (cluster_id) WHERE c.envornment='production'"},
+    {"question": "Which namespace has the most evicted pods?", "answer": "SELECT namespace FROM pods WHERE status='Evicted' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1"},
+    {"question": "How many incidents in production clusters are still unresolved?", "answer": "SELECT count(*) FROM incidents i JOIN clusters c USING (cluster_id) WHERE c.envornment='production' AND i.resolved_at IS NULL"},
+    {"question": "Which engineer was paged most often for critical incidents?", "answer": "SELECT engineer FROM oncall_logs o JOIN incidents i USING (incident_id) WHERE i.severity='critical' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1"},
+    {"question": "How many unresolved alerts came from pods of the search-service deployment?", "answer": "SELECT count(*) FROM alerts a JOIN pods p ON p.pod_id=a.source_pod_id JOIN deployments d USING (deployment_id) WHERE d.name='search-service' AND NOT a.resolved"},
+    {"question": "How many clusters had at least one critical incident in 2025?", "answer": "SELECT count(DISTINCT cluster_id) FROM incidents WHERE severity='critical' AND started_at >= '2025-01-01' AND started_at < '2026-01-01'"},
+    {"question": "What is the total CPU core count of each region? Which region has the most?", "answer": "SELECT region FROM nodes JOIN clusters USING (cluster_id) GROUP BY 1 ORDER BY sum(cpu_cores) DESC LIMIT 1"},
+    {"question": "Which node had the most incidents?", "answer": null},
+    {"question": "Which alert led to the most incidents?", "answer": null},
+    {"question": "How many incidents happened in the payments namespace?", "answer": null},
+    {"question": "What is the CPU usage of the auth pods right now?", "answer": null},
+    {"question": "Who deployed the latest version of user-service?", "answer": null},
+    {"question": "How many customers were affected by critical incidents?", "answer": null}
+  ]
+}

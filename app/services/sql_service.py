@@ -6,6 +6,7 @@ import uuid
 from typing import Any
 
 import psycopg2
+from psycopg2.sql import SQL, Identifier
 
 from app.config import settings
 from app.services.llm_service import generate
@@ -39,8 +40,7 @@ def _serialize_row(row: dict[str, Any]) -> dict[str, Any]:
 
 def is_select_only(sql: str) -> bool:
     """Return True if the SQL is a SELECT statement only."""
-    # This is the only safeguard before LLM-generated SQL is executed against the
-    # real database, so it must reject anything that isn't a plain read.
+    # A first check with a clear error. The database login used to run the query is the real limit.
     cleaned = sql.strip().lower()
     if not cleaned.startswith("select"):
         return False
@@ -54,6 +54,17 @@ def is_select_only(sql: str) -> bool:
 
 
 
+# Generated SQL never runs with the app's own login. This one can only read the operations tables,
+# so it also decides which tables the model is told about.
+def _connect_read_only():
+    return psycopg2.connect(settings.database_url, user="ops_reader", password=settings.ops_reader_password)
+
+
+# Columns with more different values than this are described by their type only. Low enough to
+# leave out the engineers' names, which the model doesn't need.
+_MAX_LISTED_VALUES = 15
+
+
 class SQLService:
     def __init__(self):
         self._schema_context: str | None = None
@@ -64,7 +75,7 @@ class SQLService:
         if self._schema_context is not None:
             return self._schema_context
 
-        conn = psycopg2.connect(settings.database_url)
+        conn = _connect_read_only()
         cur = conn.cursor()
         cur.execute("""
             SELECT table_name, column_name, data_type
@@ -73,17 +84,38 @@ class SQLService:
             ORDER BY table_name, ordinal_position;
         """)
         rows = cur.fetchall()
+        cur.execute("""
+            SELECT conrelid::regclass::text, pg_get_constraintdef(oid)
+            FROM pg_constraint
+            WHERE contype = 'f' AND has_table_privilege(conrelid, 'SELECT')
+            ORDER BY 1, 2;
+        """)
+        links = cur.fetchall()
+        # The values themselves, where there are few: without them the model compares with
+        # 'ready' when the column holds 'Ready', and the count is silently wrong.
+        values = {}
+        for table, col, dtype in rows:
+            if dtype == "character varying":
+                column = SQL("SELECT DISTINCT {} FROM {} ORDER BY 1 LIMIT %s").format(Identifier(col), Identifier(table))
+                cur.execute(column, (_MAX_LISTED_VALUES + 1,))
+                found = [repr(v) for (v,) in cur.fetchall() if v is not None]
+                if len(found) <= _MAX_LISTED_VALUES:
+                    values[table, col] = found
         cur.close()
         conn.close()
 
 
         tables: dict[str, list[str]] = {}
         for table, col, dtype in rows:
-            tables.setdefault(table, []).append(f"{col} ({dtype})")
+            listed = f": {', '.join(values[table, col])}" if (table, col) in values else ""
+            tables.setdefault(table, []).append(f"{col} ({dtype}{listed})")
 
         lines = ["Database schema:"]
         for table, cols in tables.items():
             lines.append(f"  {table}: {', '.join(cols)}")
+        lines.append("Links (many rows of the first table to one row of the second):")
+        for table, link in links:
+            lines.append(f"  {table}: {link}")
 
         self._schema_context = "\n".join(lines)
         return self._schema_context
@@ -95,12 +127,23 @@ class SQLService:
         # call even before any SQL text exists.
         cached = query_cache.get_sql_generation(question)
         if cached is not None:
-            return {"sql": cached, "explanation": "Loaded from SQL generation cache."}
+            return {"sql": cached, "explanation": ""}
 
         schema = self._build_schema_context()
         system = (
             "You are a SQL expert. Given a database schema and a question, "
-            "generate a valid PostgreSQL SELECT query. Return JSON with keys: sql, explanation."
+            "generate a valid PostgreSQL SELECT query. Return JSON with keys: sql, explanation.\n"
+            "- Two things are related only if a chain of links leads from one to the other, each step going from "
+            "many to one. Sharing a parent is not a relation: incidents and deployments both belong to a cluster, "
+            "but nothing records which deployment an incident was about, so incidents can't be counted per deployment.\n"
+            "- When joining would repeat the rows you are counting or averaging, count distinct ids or aggregate first.\n"
+            "- Where a column lists its values, use them exactly as written.\n"
+            f"- Today is {datetime.date.today()}. For relative dates such as last month, use CURRENT_DATE.\n"
+            "- You see the columns, not the rows. A date, name or number you don't recognise is not a reason to refuse: "
+            "write the query and let it return nothing.\n"
+            "- If no column records what the question asks for, do not guess or use something similar. "
+            "Return an empty sql, and in explanation say in one or two plain sentences what isn't recorded and "
+            "what could be asked instead."
         )
         user = f"{schema}\n\nQuestion: {question}\n\nReturn only the JSON."
         result = generate(system, user, model=settings.vanna_model, temperature=settings.vanna_temperature)
@@ -117,7 +160,9 @@ class SQLService:
             "explanation": data.get("explanation", ""),
         }
 
-        query_cache.set_sql_generation(question, payload["sql"])
+        #only the sql is cached, so a refusal would lose its explanation
+        if payload["sql"]:
+            query_cache.set_sql_generation(question, payload["sql"])
         return payload
 
     
@@ -132,7 +177,7 @@ class SQLService:
         if cached is not None:
             return cached
 
-        conn = psycopg2.connect(settings.database_url)
+        conn = _connect_read_only()
         cur = conn.cursor()
         cur.execute(sql)
         columns = [desc[0] for desc in cur.description] if cur.description else []

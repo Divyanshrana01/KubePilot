@@ -21,6 +21,8 @@ class settings(BaseSettings):
 
     #postgres database connection string
     database_url: str = "postgres://postgres:postgres@localhost:5432/adv_rag"
+    #login for generated sql, limited to reading the operations tables (seed/migrations/004)
+    ops_reader_password: str = "ops_reader"
 
     #redis cache settings, how long each type of result gets stored
     upstash_redis_url: str = "https://flowing-grub-113529.upstash.io"

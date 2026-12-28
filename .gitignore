@@ -22,5 +22,4 @@ eval/results/
 # Qdrant local binary + storage
 .qdrant/
 
-.claude
 .DS_Store

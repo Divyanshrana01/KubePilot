@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import os
 
+#ragas telemetry makes a blocking https call per event inside its event loop: ~6x slower and
+#enough to push jobs past their timeout, which ragas reports as nan. must be set before import.
+os.environ.setdefault("RAGAS_DO_NOT_TRACK", "true")
+
 from datasets import Dataset
 from langchain_openai import OpenAIEmbeddings
-from openai import OpenAI
+from openai import AsyncOpenAI
 from ragas import evaluate
 from ragas.embeddings import LangchainEmbeddingsWrapper
 from ragas.llms import llm_factory
@@ -36,7 +40,8 @@ METRICS = [
 def _get_ragas_llm():
     """Create a Ragas-compatible LLM using app settings."""
     os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
-    client = OpenAI(api_key=settings.openai_api_key)
+    #async client: with the sync one ragas's concurrent executor runs judge calls one by one
+    client = AsyncOpenAI(api_key=settings.openai_api_key, max_retries=6)
     return llm_factory(settings.llm_model_grader, client=client)
 
 #creates a ragas-compatible embedding wrapper using our app's embedding model

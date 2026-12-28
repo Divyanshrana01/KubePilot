@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from statistics import mean
 
 #the 4 ragas metric names we compute averages for in the aggregate row
@@ -19,7 +20,9 @@ def aggregate(rows: list[dict]) -> dict:
         vals = [
             r["ragas_metrics"].get(k)
             for r in rows
-            if r.get("ragas_metrics") and r["ragas_metrics"].get(k) is not None
+            if r.get("ragas_metrics")
+            and r["ragas_metrics"].get(k) is not None
+            and not math.isnan(r["ragas_metrics"][k])  #judge failures come back as nan
         ]
         out[k] = round(mean(vals), 3) if vals else None
     out["forbidden_violations"] = sum(

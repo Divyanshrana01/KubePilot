@@ -30,7 +30,7 @@ class settings(BaseSettings):
     cache_ttl_embeddings: int = 604800  # 7 days
     cache_ttl_rag: int = 3600           # 1 hour
     cache_ttl_sql_gen: int = 86400      # 24 hours
-    cache_ttl_sql_result: int = 3600    # 15 min
+    cache_ttl_sql_result: int = 900     # 15 min
     cache_ttl_intent: int = 86400       # 24 hours
 
     #s3 bucket for storing cached files

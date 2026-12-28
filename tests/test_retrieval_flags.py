@@ -61,9 +61,9 @@ def test_self_rag_searches_again_but_answers_the_original_question(monkeypatch):
 
 
 def test_users_get_the_benchmarked_setup_and_cannot_change_it(calls):
-    # the api takes only a question: settings an old or hand-made client sends are dropped
+    # the api takes no retrieval settings: any that an old or hand-made client sends are dropped
     body = QueryRequest(question="What is a pod?", search_mode="dense", enable_hyde=True)
-    assert body.model_dump() == {"question": "What is a pod?"}
+    assert body.model_dump(exclude_none=True) == {"question": "What is a pod?"}
 
     chunks = rag_service._retrieve(body.question)
     assert calls == {"hybrid", "rerank"}

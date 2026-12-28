@@ -1,0 +1,35 @@
+{
+  "tune": [
+    {"chat": [["How many critical incidents started in May 2026?", "There were 15 critical incidents that started in May 2026. [database query]"]], "message": "and in April?", "expect": ["critical", "incidents", "april", "2026"], "intent": ["sql"]},
+    {"chat": [["When should I use a StatefulSet?", "Use a StatefulSet when Pods need stable network identities, persistent storage or ordered rollout."]], "message": "tell me more about that", "expect": ["statefulset"], "intent": ["rag"]},
+    {"chat": [["What is the difference between a liveness probe and a readiness probe?", "A liveness probe restarts a stuck container. A readiness probe stops traffic until the container is ready."]], "message": "which one restarts the pod?", "expect": ["liveness", "readiness"], "intent": ["rag"]},
+    {"chat": [["Why is my pod in CrashLoopBackOff?", "The container keeps exiting. Common causes are a bad command, missing config or failing probes."]], "message": "how do I see its logs?", "expect": ["logs"], "intent": ["rag"]},
+    {"chat": [["Which cluster has the most nodes?", "The cluster qa-useast1-012 has the most nodes, with 14."]], "message": "how many of them are not ready?", "expect": ["qa-useast1-012", "node", "ready"], "intent": ["sql"]},
+    {"chat": [["Who won the World Cup in 2022?", "I can only help with Kubernetes and your team's operations."]], "message": "and in 2018?", "expect": [], "intent": ["off_topic"]},
+    {"chat": [["What was the average MTTR for high severity incidents?", "The average MTTR for high severity incidents was 142 minutes. [database query]"]], "message": "what about low severity?", "expect": ["low", "mttr"], "intent": ["sql"]},
+    {"chat": [["How many nodes are in production clusters?", "There are 71 nodes in production clusters. [database query]"]], "message": "what about staging?", "expect": ["nodes", "staging"], "intent": ["sql"]},
+    {"chat": [["How do I roll back a deployment?", "Run kubectl rollout undo deployment/<name>."]], "message": "What is a ConfigMap?", "same": true, "intent": ["rag"]},
+    {"chat": [["How do I roll back a deployment?", "Run kubectl rollout undo deployment/<name>."]], "message": "tell me a joke", "same": true, "intent": ["off_topic"]},
+    {"chat": [["What is a DaemonSet?", "A DaemonSet runs a copy of a Pod on every node."]], "message": "what's a good pasta recipe?", "same": true, "intent": ["off_topic"]},
+    {"chat": [["What is a DaemonSet?", "A DaemonSet runs a copy of a Pod on every node."]], "message": "How many alerts are unresolved?", "same": true, "intent": ["sql"]}
+  ],
+  "held_out": [
+    {"chat": [["How many pods are in the auth namespace?", "There are 212 pods in the auth namespace. [database query]"]], "message": "and how many of those have failed?", "expect": ["auth", "pods", "failed"], "intent": ["sql"]},
+    {"chat": [["What does a PodDisruptionBudget do?", "It limits how many Pods of an application can be down at once during voluntary disruptions."]], "message": "can you give me an example?", "expect": ["poddisruptionbudget"], "intent": ["rag"]},
+    {"chat": [["What types of Service are there?", "ClusterIP exposes the Service inside the cluster, NodePort on each node's IP, and LoadBalancer through an external load balancer."]], "message": "explain the second one", "expect": ["nodeport"], "intent": ["rag"]},
+    {"chat": [["How do I drain a node?", "Run kubectl drain <node> --ignore-daemonsets."]], "message": "how do I undo it?", "expect": ["node"], "intent": ["rag"]},
+    {"chat": [["What is a DaemonSet?", "A DaemonSet runs a copy of a Pod on every node."], ["Which clusters are in production?", "There are 9 production clusters. [database query]"]], "message": "how many nodes do they have in total?", "expect": ["production", "clusters", "nodes"], "intent": ["sql"]},
+    {"chat": [["What is horizontal pod autoscaling?", "It changes the number of replicas to match load, such as CPU use."]], "message": "why would it keep scaling up and down?", "expect": ["autoscal"], "intent": ["rag"]},
+    {"chat": [["How many incidents did frank.patel handle?", "frank.patel was paged for 143 incidents. [database query]"]], "message": "what was their average response time?", "expect": ["frank.patel", "response time"], "intent": ["sql"]},
+    {"chat": [["Who is the president of France?", "I can only help with Kubernetes and your team's operations."]], "message": "how old is he?", "expect": [], "intent": ["off_topic"]},
+    {"chat": [["What is the average response time of alice.johnson?", "alice.johnson takes 14 minutes to respond on average. [database query]"]], "message": "what about bob.smith?", "expect": ["response time", "bob.smith"], "intent": ["sql"]},
+    {"chat": [["How do I list the Pods in a namespace?", "Run kubectl get pods -n <namespace>."]], "message": "what about Secrets?", "expect": ["list", "secrets", "namespace"], "intent": ["rag"]},
+    {"chat": [["How do I set a CPU limit on a container?", "Set resources.limits.cpu in the container spec."]], "message": "what about memory?", "expect": ["memory", "limit"], "intent": ["rag"]},
+    {"chat": [["Which engineer was paged most often in 2025?", "frank.patel was paged most often, 61 times. [database query]"]], "message": "the year before?", "expect": ["engineer", "paged", "2024"], "intent": ["sql"]},
+    {"chat": [["What is an Ingress?", "An Ingress routes outside HTTP traffic to Services in the cluster."]], "message": "What does the kube-scheduler do?", "same": true, "intent": ["rag"]},
+    {"chat": [["What is an Ingress?", "An Ingress routes outside HTTP traffic to Services in the cluster."]], "message": "write me a birthday message for my sister", "same": true, "intent": ["off_topic"]},
+    {"chat": [["How many critical incidents started in May 2026?", "There were 15 critical incidents. [database query]"]], "message": "what's the weather in London today?", "same": true, "intent": ["off_topic"]},
+    {"chat": [["How many critical incidents started in May 2026?", "There were 15 critical incidents. [database query]"]], "message": "How do I set a memory limit on a container?", "same": true, "intent": ["rag"]},
+    {"chat": [["Why was my pod evicted?", "The node ran low on memory, so the kubelet evicted Pods to recover."]], "message": "Which namespace has the most evicted pods?", "same": true, "intent": ["sql"]}
+  ]
+}

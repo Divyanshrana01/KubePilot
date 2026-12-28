@@ -21,8 +21,9 @@ from app.security.input_guard import check_input_safe
 from app.security.input_restructuring import count_tokens, restructure_input
 from app.security.token_budget import check_budget, consume_budget
 from app.services.background import background
+from app.services.chat_history import resolve_follow_up, save_sql_decision, save_turn, update_title
 from app.services.embedding_service import embed_texts
-from app.services.rag_service import run_chitchat_stream, run_rag_stream
+from app.services.rag_service import run_chitchat_stream, run_off_topic_stream, run_rag_stream
 from app.services.router_service import classify_intent
 
 router = APIRouter(tags=["query"])
@@ -155,6 +156,11 @@ def _sse(event: dict) -> str:
     return f"data: {json.dumps(event)}\n\n"
 
 
+#keeps the final answer in the trace, not every streamed token or the chat title after it
+def _traced_output(events: list[str]) -> str | None:
+    return next((e for e in reversed(events) if '"type": "done"' in e), events[-1] if events else None)
+
+
 #streaming counterpart of /query. Returns text/event-stream so the UI can show pipeline
 #progress (retrieving -> grading -> generating) and the answer token-by-token instead of
 #staring at a spinner for the whole multi-stage pipeline. The input safety pipeline runs
@@ -169,83 +175,81 @@ def query_stream(
 ) -> StreamingResponse:
     jobs: dict[str, Future] = {}
 
-    #routing and the search embedding only need the redacted question, so they run while the
-    #guard checks it. their results are not used unless it passes. embed_texts caches the
-    #embedding; if it fails here, the search makes the call itself
-    def start_jobs(question: str) -> None:
+    #embed_texts caches the embedding; if it fails here, the search makes the call itself
+    def start_routing(question: str) -> None:
         jobs["intent"] = background.submit(classify_intent, question)
         jobs["embedding"] = background.submit(embed_texts, [question])
 
+    #these only need the redacted question, so they run while the guard checks it. their results
+    #are not used unless it passes
+    def start_jobs(question: str) -> None:
+        start_routing(question)
+        if body.chat_id:
+            jobs["resolved"] = background.submit(resolve_follow_up, body.chat_id, user.id, question)
+
+    #one event stream per kind of question, all ending in a "done" event. refined is the
+    #filled-in version of a follow-up, or None
+    def answer_events(question: str, refined: str | None):
+        intent = jobs["intent"].result()
+
+        #not kubernetes or the team's operations: a fixed reply, with no search or llm answer
+        if intent == "off_topic":
+            yield from run_off_topic_stream()
+            return
+
+        #greetings / small talk: stream a direct reply, skip retrieval entirely
+        if intent == "chitchat":
+            yield from run_chitchat_stream(question)
+            return
+
+        if intent == "rag":
+            wait([jobs["embedding"]])
+            yield from run_rag_stream(question)
+            return
+
+        #sql / hybrid: run the graph to either the approval interrupt or a final answer
+        thread_id = str(uuid.uuid4())
+        result = graph.invoke(
+            {"question": question, "user_id": user.id, "refined_question": refined},
+            config={"configurable": {"thread_id": thread_id}},
+        )
+        yield {"type": "done", **_response_from_state(result, thread_id).model_dump()}
+
     #the raw question holds personal data, so the trace records the redacted one instead
-    @traceable(
-        name="answer_question",
-        process_inputs=lambda _: {},
-        reduce_fn=lambda events: events[-1] if events else None,
-    )
+    @traceable(name="answer_question", process_inputs=lambda _: {}, reduce_fn=_traced_output)
     def event_gen(raw_question: str):
         question, estimated = _prepare_input(raw_question, user, start_jobs)
         if run := get_current_run_tree():
             run.inputs = {"question": question}
         yield _sse({"type": "stage", "stage": "routing"})
         try:
-            intent = jobs["intent"].result()
-
-            #greetings / small talk: stream a direct reply, skip retrieval entirely
-            if intent == "chitchat":
-                for ev in run_chitchat_stream(question):
-                    if ev.get("type") == "done":
-                        _allowed, redacted, _ = moderate_and_redact(ev.get("answer", ""))
-                        ev = {**ev, "answer": redacted}
-                    yield _sse(ev)
+            #a question that stands on its own keeps the routing already under way
+            resolved = jobs["resolved"].result() if "resolved" in jobs else question
+            refined = resolved if resolved != question else None
+            if refined:
+                start_routing(refined)
+            for ev in answer_events(resolved, refined):
+                if ev["type"] == "done":
+                    if refined:
+                        ev["metadata"]["refined_question"] = refined
+                    #redact PII from the assembled answer before the final payload
+                    _allowed, redacted, _ = moderate_and_redact(ev["answer"])
+                    ev = {**ev, "answer": redacted}
+                    if body.chat_id:
+                        #saved before it is sent, so closing the page can't lose it
+                        save_turn(body.chat_id, user.id, question, ev)
+                yield _sse(ev)
+            #sql waiting for approval has no answer yet, so it isn't charged
+            if not ev.get("pending_sql"):
                 consume_budget(user.id, estimated)
-                return
-
-            if intent == "rag":
-                wait([jobs["embedding"]])
-                for ev in run_rag_stream(question):
-                    if ev.get("type") == "done":
-                        #redact PII from the assembled answer before the final payload
-                        _allowed, redacted, _ = moderate_and_redact(ev.get("answer", ""))
-                        ev = {**ev, "answer": redacted}
-                    yield _sse(ev)
-                consume_budget(user.id, estimated)
-                return
-
-            #sql / hybrid: run the graph to either the approval interrupt or a final answer
-            thread_id = str(uuid.uuid4())
-            result = graph.invoke(
-                {"question": question, "user_id": user.id},
-                config={"configurable": {"thread_id": thread_id}},
-            )
-            response = _response_from_state(result, thread_id)
-
-            if response.pending_sql is not None:
-                #nothing generated yet — hand the client the SQL to approve, don't charge budget
-                yield _sse({
-                    "type": "done",
-                    "answer": "",
-                    "sources": [],
-                    "confidence": 0.0,
-                    "cache_hit": False,
-                    "pending_sql": response.pending_sql.model_dump(),
-                    "metadata": response.metadata.model_dump(),
-                })
-                return
-
-            _allowed, redacted, _ = moderate_and_redact(response.answer)
-            yield _sse({
-                "type": "done",
-                "answer": redacted,
-                "sources": response.sources,
-                "confidence": response.confidence,
-                "cache_hit": response.cache_hit,
-                "pending_sql": None,
-                "metadata": response.metadata.model_dump(),
-            })
-            consume_budget(user.id, estimated)
         except Exception as exc:
             logger.exception("streaming query failed")
             yield _sse({"type": "error", "detail": str(exc)})
+            return
+
+        #after the answer, so nobody waits for it
+        if body.chat_id and (title := update_title(body.chat_id, user.id)):
+            yield _sse({"type": "title", "title": title})
 
     events = event_gen(body.question)
     #runs the safety checks now, so a blocked question gets a normal HTTP error, not a stream
@@ -282,5 +286,6 @@ def approve_query(
         if not out_allowed:
             raise HTTPException(status_code=500, detail="output_blocked")
         response.answer = redacted
+        save_sql_decision(body.query_id, user.id, response.model_dump())
 
     return response

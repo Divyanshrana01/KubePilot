@@ -1,6 +1,8 @@
 # Pydantic models
 
 import re
+from uuid import UUID
+
 from pydantic import BaseModel, Field, field_validator
 
 #these regex patterns catch common tricks people use to hijack the AI. this is a cheap
@@ -47,7 +49,7 @@ class ResponseMetadata(BaseModel):
     crag_relevance_score: float | None = None
     reflection_iterations: int = 0  #how many regenerate-and-reflect loops actually ran
     reflection_score: float | None = None
-    refined_question: str | None = None  #the reformulated question, if reflection rewrote it
+    refined_question: str | None = None  #the question actually answered, if a follow-up was filled in or reflection rewrote it
     executed_sql: str | None = None  #the SQL generated/run on the sql route, surfaced to the UI
 
 
@@ -74,7 +76,7 @@ class ChatResponse(BaseModel):
     cache_hit: bool = False
     metadata: ResponseMetadata = Field(default_factory=ResponseMetadata)
 
-#request body for /query and /query/stream. only the question: retrieval settings live in
+#request body for /query and /query/stream. no retrieval settings: those live in
 #app/config.py, so a client can't switch the pipeline to a worse setup
 class QueryRequest(BaseModel):
     question: str = Field(
@@ -83,6 +85,8 @@ class QueryRequest(BaseModel):
         max_length=2000,
         description="User question",
     )
+    #the saved chat to add this to, made up by the client. /query/stream only
+    chat_id: UUID | None = None
 
     #reuse the shared free-text validator (strip, reject empty/symbol-only, block injections)
     @field_validator("question")

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from loguru import logger
 
-from app.api import admin, auth, query
+from app.api import admin, auth, chats, query
 from app.config import settings
 
 
@@ -62,4 +62,5 @@ app.add_middleware(
 
 app.include_router(admin.router)
 app.include_router(auth.router)
+app.include_router(chats.router)
 app.include_router(query.router)

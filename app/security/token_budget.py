@@ -3,25 +3,10 @@
 import datetime
 import logging
 
-from upstash_redis import Redis
-
 from app.config import settings
+from app.services.redis_client import get_redis_client
 
 logger = logging.getLogger(__name__)
-
-_redis_client: Redis | None = None
-
-
-def get_redis_client() -> Redis:
-    global _redis_client
-    if _redis_client is None:
-        _redis_client = Redis(
-            url=settings.upstash_redis_url,
-            token=settings.upstash_redis_token,
-            rest_retries=0,  #callers fail open; the default sleeps 3s before retrying
-        )
-    return _redis_client
-
 
 #tracks how many tokens a user has burned today and stops them once they hit the daily cap
 class TokenBudget:

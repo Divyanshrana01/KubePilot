@@ -1,23 +1,8 @@
 import logging
 import time
-from upstash_redis import Redis
-from app.config import settings
+from app.services.redis_client import get_redis_client
 
 logger = logging.getLogger(__name__)
-
-#shared redis client, only created once and reused across all requests
-_redis_client: Redis | None = None
-
-def get_redis_client() -> Redis:
-    global _redis_client
-    if _redis_client is None:
-        _redis_client = Redis(
-            url=settings.upstash_redis_url,
-            token=settings.upstash_redis_token,
-            rest_retries=0,  #callers fail open; the default sleeps 3s before retrying
-        )
-    return _redis_client
-
 
 #this class implements a sliding window rate limiter using a redis sorted set.
 #each request is stored with its timestamp as the score, so old ones can be expired out.

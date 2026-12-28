@@ -8,7 +8,11 @@ import time
 from collections import defaultdict
 from typing import Any
 
+from langsmith import traceable
+
 from app.config import settings
+from app.services.background import background
+from app.services.redis_client import get_redis_client
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +28,8 @@ class QueryCacheService:
         self._redis_client: Any | None = self._build_redis_client()
         #in-memory fallback: stores (expiry_timestamp, value) pairs keyed by cache key
         self._memory_store: dict[str, tuple[float, str]] = {}
+        #values still being written to redis, so a read right after a write finds them
+        self._pending: dict[str, str] = {}
         #hit/miss/set counters per tier, useful for debugging cache effectiveness
         self._stats: dict[str, dict[str, int]] = {
             tier: defaultdict(int) for tier in self._TIERS
@@ -36,14 +42,7 @@ class QueryCacheService:
             logger.info("Redis cache disabled; missing Upstash config")
             return None
         try:
-            from upstash_redis import Redis
-
-            #no retries: a miss is cheap, but the default sleeps 3s before retrying a dead host
-            return Redis(
-                url=settings.upstash_redis_url,
-                token=settings.upstash_redis_token,
-                rest_retries=0,
-            )
+            return get_redis_client()
         except Exception:
             logger.exception("Failed to initialize Redis cache; using in-memory fallback")
             return None
@@ -77,6 +76,12 @@ class QueryCacheService:
 
     #generic get, tries redis first then falls back to the in-memory store
     def _get(self, tier: str, key: str) -> str | None:
+        with self._lock:
+            pending = self._pending.get(key)
+        if pending is not None:
+            self._record(tier, "hits")
+            return pending
+
         if self._redis_client is not None:
             try:
                 value = self._redis_client.get(key)
@@ -101,17 +106,30 @@ class QueryCacheService:
         self._record(tier, "hits")
         return value
 
-    #generic set, writes to redis if available, otherwise writes to the in-memory store
+    #generic set, writes to redis if available, otherwise writes to the in-memory store.
+    #the redis write runs in the background: saving one embedding takes about 0.5s
     def _set(self, tier: str, key: str, value: str, ttl_seconds: int) -> None:
         self._record(tier, "sets")
-        if self._redis_client is not None:
-            try:
-                self._redis_client.set(key, value, ex=ttl_seconds)
-                return
-            except Exception as exc:
-                logger.warning("Redis set failed for tier=%s key=%s: %s", tier, key, exc)
+        if self._redis_client is None:
+            self._remember(key, value, ttl_seconds)
+            return
+        with self._lock:
+            self._pending[key] = value
+        background.submit(self._write_redis, tier, key, value, ttl_seconds)
 
-        #redis unavailable, store in memory with an expiry timestamp instead
+    def _write_redis(self, tier: str, key: str, value: str, ttl_seconds: int) -> None:
+        try:
+            self._redis_client.set(key, value, ex=ttl_seconds)
+        except Exception as exc:
+            logger.warning("Redis set failed for tier=%s key=%s: %s", tier, key, exc)
+            self._remember(key, value, ttl_seconds)
+        finally:
+            with self._lock:
+                #a newer value for the same key may be waiting for its own write
+                if self._pending.get(key) is value:
+                    del self._pending[key]
+
+    def _remember(self, key: str, value: str, ttl_seconds: int) -> None:
         with self._lock:
             self._memory_store[key] = (time.time() + ttl_seconds, value)
 
@@ -122,6 +140,7 @@ class QueryCacheService:
     def set_intent(self, question: str, intent: str) -> None:
         self._set("intent", self.intent_key(question), intent, settings.cache_ttl_intent)
 
+    @traceable
     def get_rag_answer(
         self,
         question: str,

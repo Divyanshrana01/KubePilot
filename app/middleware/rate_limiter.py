@@ -14,6 +14,7 @@ def get_redis_client() -> Redis:
         _redis_client = Redis(
             url=settings.upstash_redis_url,
             token=settings.upstash_redis_token,
+            rest_retries=0,  #callers fail open; the default sleeps 3s before retrying
         )
     return _redis_client
 

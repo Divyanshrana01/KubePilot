@@ -38,7 +38,12 @@ class QueryCacheService:
         try:
             from upstash_redis import Redis
 
-            return Redis(url=settings.upstash_redis_url, token=settings.upstash_redis_token)
+            #no retries: a miss is cheap, but the default sleeps 3s before retrying a dead host
+            return Redis(
+                url=settings.upstash_redis_url,
+                token=settings.upstash_redis_token,
+                rest_retries=0,
+            )
         except Exception:
             logger.exception("Failed to initialize Redis cache; using in-memory fallback")
             return None

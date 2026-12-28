@@ -1,7 +1,7 @@
 # Enterprise Advanced RAG — Kubernetes SRE Copilot (KubePilot)
 
-> Production-grade RAG system for Kubernetes IT operations.
-> LangGraph orchestration, hybrid search, HyDE, CRAG, Self-RAG, Text2SQL with human approval, a 9-layer guardrails pipeline, RAGAS evaluation — and a streaming React UI where every answer can be checked against its source.
+> RAG system for Kubernetes IT operations.
+> LangGraph orchestration, hybrid search with reranking, CRAG, Text2SQL with human approval, layered guardrails, RAGAS evaluation — and a streaming React UI where every answer can be checked against its source.
 
 ---
 
@@ -104,14 +104,14 @@ flowchart TD
 | Web fallback | Tavily API |
 | Evaluation | RAGAS |
 | Security | Pydantic v2, PyJWT, OpenAI moderation, llm-guard, tiktoken |
-| Infra | Docker Compose, AWS ECS Fargate, `uv` |
+| Infra | Docker Compose, `uv` |
 
 ---
 
 ## Features
 
 - **Streaming React UI** — answer-token streaming, citations that open their passage, saved chats, Text2SQL approval with coloured SQL
-- **Advanced RAG** — HyDE, CRAG (corrective + Tavily fallback), Self-RAG reflection
+- **Advanced RAG** — CRAG (corrective + Tavily fallback). HyDE and Self-RAG are built and measured, but [switched off](#improvement-log)
 - **Hybrid search** — dense + BM25 sparse, RRF fusion (k=60), cross-encoder reranking
 - **LangGraph orchestration** — state machine, conditional edges, Postgres checkpointing
 - **Text2SQL with HITL** — schema-aware generation, `SELECT`-only check, `interrupt()` approval gate, **natural-language answers** + executed-SQL transparency; queries run as a database login that can only read the seven operations tables, and no query is written for what they don't record. [Measured](#follow-ups-and-generated-sql)
@@ -119,8 +119,8 @@ flowchart TD
 - **Strict scope** — only Kubernetes and the team's operations; a mixed question ("what is a pod, and write me a poem") is refused as a whole, and a failed check is an error, not a pass. [Measured](#scope-check)
 - **Chat history and memory** — chats are saved per user, titled from their first three questions, and can be renamed or deleted. A follow-up such as "and in April?" is first turned into a full question using the last four turns, so the scope check, search and SQL all see what was meant. [Measured](#follow-ups-and-generated-sql)
 - **5-tier Redis caching** — TTL matched to data volatility, SHA-256 keys
-- **9-layer defense-in-depth guardrails** — see below
-- **Performance** — cached BM25 index (built once, warmed at startup), startup model warmups, parallelized HyDE, threadpooled blocking work, bounded LLM timeouts; safety check and routing overlap, and the answer is drafted while its passages are graded (dropped, never shown, if the grade fails)
+- **Layered guardrails** — input, prompt and output checks, [including what is off](#guardrails)
+- **Performance** — cached BM25 index (built once, warmed at startup), startup model warmups, threadpooled blocking work, bounded LLM timeouts; safety check and routing overlap, and the answer is drafted while its passages are graded (dropped, never shown, if the grade fails)
 - **Observability** — LangSmith traces of every step (routing, search, rerank, grading, generation) with timings and token use; the raw question is never recorded, only the PII-redacted one
 - **RAGAS evaluation** — faithfulness, answer relevancy, context precision, context recall
 
@@ -395,7 +395,7 @@ TTL is matched to how fast the underlying truth goes stale — SQL results (live
 
 ---
 
-## 9-Layer Guardrails
+## Guardrails
 
 ```
 L1   Pydantic + regex         Injection-pattern detection on raw input (returns 422)
@@ -409,7 +409,7 @@ L2   Input Guard              Toxicity scan + OpenAI moderation (ML prompt-injec
 L3   Hardened system prompt   Treats user input + retrieved docs as untrusted
 L8   Spotlighting             XML-wrap retrieved chunks (defends indirect injection)
 L7b  Output Moderation        Post-generation PII redaction (+ toxicity when available)
-L9   Pydantic Schema Val.     Structured-output validation, LLM retry on malformed output
+L9   Pydantic Schema Val.     Structured-output validation, LLM retry on malformed output (`/query` only, not the streaming path the UI uses)
 ```
 
 \* The bundled llm-guard `PromptInjection` model (a German-base ELECTRA in the pinned version) false-positives on benign instructional questions and exposes no tuning knob, so the ML scanner is gated behind `prompt_injection_scan_enabled` (default off). The L1 regex, L3 hardened prompt, and L8 spotlighting remain the injection defenses — defense in depth.

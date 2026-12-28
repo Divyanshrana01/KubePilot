@@ -1,17 +1,20 @@
+from langsmith import traceable
 from openai import OpenAI
 
 from app.config import settings
+from app.services.llm_service import http_client
 from app.services.query_cache_service import query_cache
 
 
 #shared openai client used for all embedding calls.
 #bounded timeout/retries so a stalled embedding call fails fast instead of hanging the
 #whole request behind the SDK's 600s default.
-openai_client = OpenAI(api_key=settings.openai_api_key, timeout=30.0, max_retries=2)
+openai_client = OpenAI(api_key=settings.openai_api_key, timeout=30.0, max_retries=2, http_client=http_client)
 
 #this fn takes a list of text strings and returns a list of embeddings (float vectors).
 #it checks the cache first for each text, only calls openai for the ones that aren't cached yet.
 #this saves money and speeds things up a lot when the same texts are embedded repeatedly.
+@traceable(process_outputs=lambda vectors: {"vectors": len(vectors)})
 def embed_texts(texts: list[str], model: str | None = None) -> list[list[float]]:
     if not texts:
         return []

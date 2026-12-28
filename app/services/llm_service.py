@@ -1,4 +1,6 @@
-from openai import OpenAI
+import httpx
+from langsmith.wrappers import wrap_openai
+from openai import DefaultHttpxClient, OpenAI
 
 from app.config import settings
 
@@ -6,7 +8,14 @@ from app.config import settings
 #shared openai client used for all llm calls in this file.
 #timeout caps how long a single call may hang (the SDK default is 600s, which turns one
 #stalled request into a multi-minute tail); max_retries keeps transient-error backoff bounded.
-openai_client = OpenAI(api_key=settings.openai_api_key, timeout=60.0, max_retries=2)
+#keeps idle connections for 2 minutes (the default is 5s), so a user's next question skips the
+#reconnect. the embedding client shares it.
+http_client = DefaultHttpxClient(limits=httpx.Limits(max_connections=1000, keepalive_expiry=120))
+
+#wrap_openai records prompt, tokens and time of each call in langsmith when tracing is on.
+openai_client = wrap_openai(
+    OpenAI(api_key=settings.openai_api_key, timeout=60.0, max_retries=2, http_client=http_client)
+)
 
 
 #this fn sends a system prompt + user message to the llm and returns the answer as text.
@@ -49,7 +58,7 @@ def generate_stream(
     if model is None:
         model = settings.llm_model_answer
 
-    stream = openai_client.chat.completions.create(
+    with openai_client.chat.completions.create(
         model=model,
         messages=[
             {"role": "system", "content": system_prompt},
@@ -57,13 +66,13 @@ def generate_stream(
         ],
         temperature=temperature,
         stream=True,
-    )
-    for chunk in stream:
-        if not chunk.choices:
-            continue
-        delta = chunk.choices[0].delta.content
-        if delta:
-            yield delta
+    ) as stream:  #closes the request if the caller stops early
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content
+            if delta:
+                yield delta
 
 
 #same as generate() but forces the model to return a json object.

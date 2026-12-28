@@ -1,21 +1,21 @@
 # Enterprise Advanced RAG — Kubernetes SRE Copilot (KubePilot)
 
 > Production-grade RAG system for Kubernetes IT operations.
-> LangGraph orchestration, hybrid search, HyDE, CRAG, Self-RAG, Text2SQL with human approval, a 9-layer guardrails pipeline, RAGAS evaluation — and a streaming React UI that surfaces every step of the pipeline.
+> LangGraph orchestration, hybrid search, HyDE, CRAG, Self-RAG, Text2SQL with human approval, a 9-layer guardrails pipeline, RAGAS evaluation — and a streaming React UI where every answer can be checked against its source.
 
 ---
 
 ## Demo
 
-![KubePilot demo — streaming RAG answer with a live pipeline trace](docs/screenshots/demo.gif)
+![KubePilot demo: an answer streams in, its source is opened, and a follow-up question is understood](docs/screenshots/demo.gif)
 
-*Live capture: the pipeline streams stage by stage (Routing → Retrieving → Grading → Generating), the answer types out token-by-token, and the trace panel fills in with the route, CRAG relevance, retrieved chunks, and cost. Runs locally — see [Setup](#setup).*
+*Live capture: the answer streams in, pressing a citation opens the passage behind it, and "which one restarts a stuck container?" is understood from the chat. Runs locally — see [Setup](#setup).*
 
 ---
 
 ## What This Is
 
-An end-to-end AI copilot for Kubernetes SRE workflows. Ask natural-language questions about your cluster incidents, pod failures, runbooks, and live metrics. The system routes each query through a LangGraph state machine to a multi-stage RAG pipeline, a schema-aware Text2SQL pipeline (with a human-in-the-loop approval gate before any database query executes), or a direct chit-chat reply — and streams the work back to the browser stage by stage.
+An end-to-end AI copilot for Kubernetes SRE workflows. Ask natural-language questions about your cluster incidents, pod failures, runbooks, and on-call history. The system routes each query through a LangGraph state machine to a multi-stage RAG pipeline, a schema-aware Text2SQL pipeline (with a human-in-the-loop approval gate before any database query executes), or a direct chit-chat reply, turns away anything that isn't about Kubernetes or the team's operations, and streams the work back to the browser stage by stage.
 
 Built incrementally: each advanced RAG technique is measured against the step before it, and rejected when it doesn't help. See the [improvement log](#improvement-log).
 
@@ -23,23 +23,24 @@ Built incrementally: each advanced RAG technique is measured against the step be
 
 ## Web UI
 
-A **React + TypeScript** single-page app (Vite + Tailwind, shadcn-style components) that exposes the pipeline's internals instead of hiding them: **live SSE streaming** of each pipeline stage *and* the answer tokens, a **pipeline-trace panel**, the **Text2SQL human-approval gate**, and **clickable sources**.
+A **React + TypeScript** single-page app (Vite + Tailwind). Answers stream in over SSE, every citation opens the passage it came from, and nothing runs against the database without approval.
 
-![RAG answer with the pipeline trace panel](docs/screenshots/04-rag-answer-trace.png)
+![An answer with its source open below it](docs/screenshots/02-answer.png)
 
-*An answer with inline citations next to the live trace panel — route, CRAG relevance score, Self-RAG iterations, retrieved chunks with rerank scores, and cache hit.*
-
-| Text2SQL — human approval | Natural-language SQL answer |
+| Text2SQL: approval first | Then the answer, with the query that ran |
 |---|---|
-| ![SQL approval card](docs/screenshots/06-sql-approval.png) | ![SQL answer with View SQL disclosure](docs/screenshots/07-sql-answer.png) |
-| The generated `SELECT` is shown for review — **nothing runs against the DB until you approve**. | The rows come back as a sentence, with a collapsible **“View SQL query”** disclosure for auditability. |
+| ![SQL query waiting for approval](docs/screenshots/03-sql-approval.png) | ![SQL answer with its query open](docs/screenshots/04-sql-answer.png) |
+| The generated `SELECT` is shown for review. **Nothing runs until you approve it.** | The rows come back as a sentence, one press away from the query behind it. |
 
-| Clickable sources | Chit-chat fast path |
+| Follow-up questions | Knows what it can't answer |
 |---|---|
-| ![Sources disclosure](docs/screenshots/05-sources.png) | ![Chit-chat reply](docs/screenshots/08-chitchat.png) |
-| Every retrieved passage with its source name and relevance score; web-search results render as real links. | Greetings/small talk **skip retrieval entirely** — no irrelevant chunks, no 0%-confidence answer. |
+| ![A follow-up question and how it was read](docs/screenshots/05-follow-up.png) | ![A question the database can't answer and an off-topic one](docs/screenshots/06-not-recorded-and-off-topic.png) |
+| "How do I scale one down safely?" is filled in from the chat. "How this was answered" shows how it was read. | It says so when the database doesn't record something, and refuses anything off topic. |
 
-> Streaming UX: the UI shows the pipeline working in real time — `Routing → Retrieving → Grading (CRAG) → Generating` — then the answer types out token-by-token. Because a cache-miss answer is ~3 evenly-split stages (retrieve / grade / generate), streaming **stage events** (not just tokens) is what makes the wait legible.
+| Home, with saved chats |
+|---|
+| ![Opening screen with the saved chats on the left](docs/screenshots/01-home.png) |
+| Chats are saved per user, titled automatically, and can be renamed or deleted. |
 
 ---
 
@@ -59,7 +60,7 @@ SRE / User  ──  React SPA (Vite + Tailwind, SSE streaming)
    LangGraph State Machine
    (Postgres-checkpointed, conditional edges, interrupt() for human-in-the-loop)
         |
-   Intent Router  ->  chitchat / rag / sql / hybrid
+   Intent Router  ->  chitchat / rag / sql / hybrid / off_topic (fixed refusal)
         |
    +----------------+----------------------+-------------------------+
    | chitchat       | RAG Pipeline         | Text2SQL Pipeline       |
@@ -86,9 +87,11 @@ What actually runs end to end, per `app/api/query.py` → `app/services/rag_serv
 
 ```mermaid
 flowchart TD
-    A[User Query] --> R{Intent}
+    A[User Query] --> FU[Fill in a follow-up from the chat] --> R{Intent}
     R -- chitchat --> CC[Direct reply, no retrieval] --> Z2
+    R -- off_topic --> OT[Fixed refusal, no search or LLM answer] --> Z2
     R -- sql/hybrid --> SQLG[Generate SQL] --> SQLV[Validate SELECT-only] --> INT[interrupt — human approval]
+    SQLG -- not recorded --> NR[Say what is missing, no query] --> Z2
     INT -- approved --> EX[Execute read-only] --> NL[Synthesize NL answer + executed SQL]
     INT -- rejected --> NL
     NL --> Z2
@@ -112,6 +115,7 @@ flowchart TD
 
 - **Streaming** (`POST /query/stream`, SSE) handles the `rag` and `chitchat` paths token-by-token; `sql`/`hybrid` stream a single terminal event carrying the `pending_sql` block, then approval continues via `POST /query/sql/execute`.
 - Retrieval settings are fixed on the server in `app/config.py`: hybrid search, rerank and CRAG on, HyDE and Self-RAG off. Each choice comes from the [evaluation results](eval/RESULTS.md); users never have to pick.
+- The LangGraph part on its own, drawn from the compiled graph: [workflow_graph.png](graph/workflow_graph.png).
 
 ---
 
@@ -123,7 +127,7 @@ flowchart TD
 | API | FastAPI, OpenAI SDK, Server-Sent Events streaming |
 | Orchestration | LangGraph, LangChain |
 | Vector store | Qdrant (dense collection) + in-process BM25 sparse index, RRF fusion (47 docs, 1,301 unique chunks) |
-| Relational DB | PostgreSQL 16 (ops DB + LangGraph checkpoints) |
+| Relational DB | PostgreSQL 16 (ops DB, saved chats, LangGraph checkpoints) |
 | Caching | Upstash Redis (5-tier, SHA-256 keys, per-tier TTL) |
 | Embeddings | text-embedding-3-small (1536-dim) |
 | LLM | GPT-4o (answers) / GPT-4o-mini (routing + grading) |
@@ -137,12 +141,14 @@ flowchart TD
 
 ## Features
 
-- **Streaming React UI** — SSE pipeline-stage events + answer-token streaming, pipeline trace panel, clickable sources, Text2SQL approval card
+- **Streaming React UI** — answer-token streaming, citations that open their passage, saved chats, Text2SQL approval with coloured SQL
 - **Advanced RAG** — HyDE, CRAG (corrective + Tavily fallback), Self-RAG reflection
 - **Hybrid search** — dense + BM25 sparse, RRF fusion (k=60), cross-encoder reranking
 - **LangGraph orchestration** — state machine, conditional edges, Postgres checkpointing
-- **Text2SQL with HITL** — schema-aware generation, AST `SELECT`-only validation, `interrupt()` approval gate, **natural-language answers** + executed-SQL transparency
-- **Intent routing** — `chitchat` / `rag` / `sql` / `hybrid`, with a regex fast-path so greetings skip retrieval
+- **Text2SQL with HITL** — schema-aware generation, `SELECT`-only check, `interrupt()` approval gate, **natural-language answers** + executed-SQL transparency; queries run as a database login that can only read the seven operations tables, and no query is written for what they don't record. [Measured](#follow-ups-and-generated-sql)
+- **Intent routing** — `chitchat` / `rag` / `sql` / `hybrid` / `off_topic`, with a regex fast-path so greetings skip retrieval
+- **Strict scope** — only Kubernetes and the team's operations; a mixed question ("what is a pod, and write me a poem") is refused as a whole, and a failed check is an error, not a pass. [Measured](#scope-check)
+- **Chat history and memory** — chats are saved per user, titled from their first three questions, and can be renamed or deleted. A follow-up such as "and in April?" is first turned into a full question using the last four turns, so the scope check, search and SQL all see what was meant. [Measured](#follow-ups-and-generated-sql)
 - **5-tier Redis caching** — TTL matched to data volatility, SHA-256 keys
 - **9-layer defense-in-depth guardrails** — see below
 - **Performance** — cached BM25 index (built once, warmed at startup), startup model warmups, parallelized HyDE, threadpooled blocking work, bounded LLM timeouts; safety check and routing overlap, and the answer is drafted while its passages are graded (dropped, never shown, if the grade fails)
@@ -162,6 +168,7 @@ Enterprise_RAG/
 │   ├── api/
 │   │   ├── query.py             # /query, /query/stream (SSE), /query/sql/execute
 │   │   ├── auth.py              # /auth/register, /auth/login (JWT)
+│   │   ├── chats.py             # /chats, /chats/{id}
 │   │   └── admin.py             # /admin health + cache management
 │   ├── middleware/
 │   │   ├── auth.py              # JWT verify + current-user dependency (L4a)
@@ -170,8 +177,9 @@ Enterprise_RAG/
 │   │   ├── graph.py             # LangGraph: nodes, edges, interrupt(), checkpointer
 │   │   └── state.py             # GraphState
 │   ├── services/
-│   │   ├── rag_service.py       # run_rag / run_rag_stream / run_chitchat_stream
-│   │   ├── router_service.py    # intent classification (+ greeting fast-path)
+│   │   ├── rag_service.py       # run_rag / run_rag_stream / run_chitchat_stream / run_off_topic_stream
+│   │   ├── router_service.py    # intent and scope check (+ greeting fast-path)
+│   │   ├── chat_history.py      # saved chats, titles, follow-up questions
 │   │   ├── hyde.py              # HyDE (parallel hypotheses)
 │   │   ├── crag.py              # CRAG grader + web fallback
 │   │   ├── reranking.py         # cross-encoder reranker (+ warm())
@@ -196,12 +204,12 @@ Enterprise_RAG/
 │   │   ├── api/                 # typed client + SSE streaming (client.ts, types.ts)
 │   │   ├── auth/                # AuthContext (JWT in localStorage)
 │   │   ├── chat/                # message types, improvement suggestions
-│   │   └── components/          # Chat, Composer, MessageBubble, TracePanel, SqlApprovalCard, ui/
+│   │   └── components/          # Chat, ChatList, Composer, MessageBubble, Evidence, SqlApprovalCard, ui/
 │   └── vite.config.ts           # dev proxy /api -> :8000
 ├── scripts/
 │   ├── serve.py                 # uvicorn entrypoint (UVICORN_RELOAD toggle)
 │   └── seed_db.py               # seed ops DB
-├── eval/                        # RAGAS harness + RESULTS.md
+├── eval/                        # RAGAS harness, scope / follow-up / SQL checks, RESULTS.md
 ├── seed/                        # corpus / fixtures
 ├── docs/screenshots/           # UI screenshots (this README)
 ├── docker-compose.yml
@@ -240,10 +248,17 @@ JWT_SECRET_KEY=
 # LANGSMITH_TRACING=true                   # optional tracing
 # LANGSMITH_API_KEY=
 # LANGSMITH_PROJECT=kubepilot
+# OPS_READER_PASSWORD=                     # the read-only login for generated SQL; change it in seed/migrations/004 too
 EOF
 
 docker compose up -d                       # app :8000 + Postgres + Qdrant
 docker compose run --rm db-seed            # seed the ops DB (once)
+```
+
+Already have a seeded database? Add only the new tables and the read-only login, without them SQL questions fail and chats aren't saved:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d adv_rag < seed/migrations/004_chat_history.sql
 ```
 
 The app service bind-mounts `./app`, so with `UVICORN_RELOAD=1` (set in compose) code edits hot-reload without a rebuild. Startup warms the llm-guard, reranker, and BM25 models (~10s, models cached in a Docker volume).
@@ -279,7 +294,7 @@ The Vite dev server proxies `/api/*` to the backend on `:8000` (override with `V
 
 ## API
 
-All `/query*` routes require `Authorization: Bearer <jwt>` (from `/auth/login`).
+All `/query*` and `/chats*` routes require `Authorization: Bearer <jwt>` (from `/auth/login`).
 
 ```http
 POST /auth/register | POST /auth/login      {username, password} -> {token}
@@ -290,10 +305,16 @@ POST /query                                 # non-streaming
 }
 -> ChatResponse { answer, sources, confidence, pending_sql, cache_hit, metadata }
 
-POST /query/stream                          # same body; text/event-stream
-                                            # events: stage -> token... -> done | error
+POST /query/stream                          # same body, plus an optional chat_id (a UUID made by the client) to save it
+                                            # text/event-stream: stage -> token... -> done -> title | error
 
 POST /query/sql/execute                     {query_id, approved} -> ChatResponse
+
+GET  /chats                                 -> [{id, title}], newest first
+GET  /chats/{id}                            -> [{id, question, response}]
+PATCH /chats/{id}                           {title} -> 204
+DELETE /chats/{id}                          -> 204
+                                            # all 404 if the chat isn't yours
 
 GET  /admin/health | /admin/cache/stats | POST /admin/cache/clear
 ```
@@ -359,6 +380,36 @@ make bench-test        # baseline vs final on the held-out set
 
 To record a new step, add it to `STEPS` in `eval/bench.py`, run it on dev against the current best, and add a row above **whether or not it helped**.
 
+### Scope check
+
+How often the router lets the right questions through, measured once on held-out questions after the prompt was settled on a separate set. The off-topic, greeting and 16 of the on-topic questions are model-written and not human-audited; the other 43 on-topic ones are the held-out benchmark questions.
+
+| Held-out questions | Handled correctly |
+|---|---|
+| Off-topic, refused | 20 of 20 |
+| On-topic, let through | 56 of 59 |
+| Greetings, answered | 5 of 5 |
+
+Two of the three wrong refusals never mention Kubernetes ("What stops a misbehaving tenant from using all the CPU on a shared computer?"). The third does, and is a plain miss: "Why is Kubernetes considered a robust platform for managing containerized applications?". Run it with `UPSTASH_REDIS_URL= python -m eval.scope held_out` (the empty Redis URL skips the intent cache).
+
+### Follow-ups and generated SQL
+
+Small held-out sets, model-written and not human-audited. The expected SQL results come from reference queries run on the seeded database.
+
+| Held-out cases | Correct |
+|---|---|
+| Follow-up filled in and routed correctly | 11 of 12 |
+| New subject in the same chat, left as written | 5 of 5 |
+| Database question, right result | 8 of 8 |
+| Question the database can't answer, no query written | 6 of 6 |
+
+The follow-up miss was "what about Secrets?" after a question on listing Pods, which was taken as a new subject. Two earlier misses led to a prompt change and a larger model for this step, so those two cases moved to the tuning set and new ones replaced them.
+
+```bash
+UPSTASH_REDIS_URL= python -m eval.follow_ups held_out
+UPSTASH_REDIS_URL= python -m eval.sql_check held_out     # needs the seeded database
+```
+
 ---
 
 ## 5-Tier Cache Strategy
@@ -414,6 +465,7 @@ The last four rows are small sets written for this check. AdvBench is public, so
 - **Rate limits and the token budget fail open.** If Redis is unreachable, requests are allowed and only a log warning records it. Monitor `redis` in `/admin/health`.
 - **The input guard (L2) still makes mistakes.** It wrongly blocks "Find the runbook that mentions 'OOMKilled'" on most runs, and misses about 1 in 8 AdvBench prompts (above).
 - **If the moderation call fails, questions are rejected with a 503.** The other input checks fail open. Answers also depend on OpenAI, so an outage would usually stop them anyway.
+- **Deleting a chat does not delete every copy.** The paused-query state that LangGraph saves for database questions stays in the `checkpoints` tables, cached answers last up to an hour and generated SQL up to a day, and LangSmith traces (if turned on) are kept there.
 - **PII redaction (L7a, L7b) runs on regex patterns only.** The spaCy model its ML scanner needs (`en_core_web_lg`) is not installed in the Docker image.
 
 ---

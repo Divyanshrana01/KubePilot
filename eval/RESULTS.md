@@ -14,6 +14,7 @@ Paired bootstrap over questions, 95% CI. An interval that includes 0 means no de
 | naive → hybrid + MiniLM | +0.027 [-0.029, +0.081] | Not demonstrated. |
 | naive → hybrid + BGE | +0.076 [+0.027, +0.127] | Works. Best option without an external API. |
 | hybrid + BGE → hybrid + Voyage | +0.080 [+0.048, +0.112] | Voyage wins. |
+| Voyage `rerank-2.5` → `rerank-3` | -0.003 [-0.018, +0.011] | A tie, also on the held-out set: -0.002 [-0.018, +0.015]. Switched, because `rerank-3` comes with 200M free tokens and `rerank-2.5` has none. |
 | hybrid + Voyage → + HyDE | +0.004 [-0.010, +0.020] | Reject. |
 
 | Generation comparison | Faithfulness | Answer relevancy | Decision |
@@ -37,7 +38,16 @@ The loop now uses the refined question only to search for more chunks, and alway
 | Answer generation | 1.5 to 1.7 |
 | Generation with CRAG / Self-RAG (6a) | 3.2 to 3.4 / 5.4 |
 
-Voyage accounts without a payment method are capped at 3 requests per minute, so the app **waits up to 20 s** between reranked queries. Until that is lifted, BGE is the practical choice for more than one user.
+Voyage accounts without a payment method are capped at 3 requests per minute, so the app then **waits up to 20 s** between reranked queries. With a payment method, set `VOYAGE_RERANK_RPM=2000`.
+
+### Whole request (`/query/stream`, 8 uncached questions back to back, median)
+
+| | First words | Full answer |
+|---|---|---|
+| Before: steps one by one, 3 reranks per minute | 17.4 s | – |
+| Now, run 1 / run 2 | 3.9 s / 3.7 s | 5.7 s / 4.9 s |
+
+Most of the gain is the lifted cap. With questions 62 s apart, so that the cap never applied, the old version took 5.5 s to the first words and 7.2 s in full (5 questions).
 
 ## Method
 
@@ -53,6 +63,7 @@ Voyage accounts without a payment method are capped at 3 requests per minute, so
 - Most questions, all reference answers and all labels are model-generated and have not been audited by a human yet.
 - The held-out label pool comes from two systems and the dev pool from more, so Recall is not comparable *between* the two sets.
 - Each answer step ran once. The intervals cover question sampling, not run-to-run variation in the model or judge.
+- `rerank-3` was only compared on retrieval; the RAGAS answer scores are from `rerank-2.5`. That comparison also added 24 newly graded passages, which moved the held-out nDCG@5 of `rerank-2.5` from 0.894 to 0.886. The README table keeps the original figure.
 - 47 clean documents is an easy haystack. Rerun the log if the corpus grows.
 
 ## Withdrawn results

@@ -32,6 +32,7 @@ OUT = Path("eval/results/bench")
 JUDGE_MODEL = "gpt-4o"
 PLAIN, HEADINGS = "documents_plain", "documents_headings"
 MINILM, BGE = "cross-encoder/ms-marco-MiniLM-L-6-v2", "BAAI/bge-reranker-v2-m3"
+VOYAGE_25, VOYAGE_3 = "rerank-2.5", "rerank-3"
 
 OFF = {"search_mode": "dense", "rerank": False, "hyde": False,
        "enable_crag": False, "enable_self_reflective": False}
@@ -49,13 +50,14 @@ STEPS: dict[str, dict] = {
     "2-hybrid": _step(PLAIN, search_mode="hybrid"),
     "3a-minilm": _step(PLAIN, search_mode="hybrid", rerank=True),
     "3b-bge": _step(PLAIN, BGE, search_mode="hybrid", rerank=True),
-    "3c-voyage": _step(PLAIN, "voyage", search_mode="hybrid", rerank=True),
-    "3d-dense-voyage": _step(PLAIN, "voyage", rerank=True),
-    "4-hyde": _step(PLAIN, "voyage", search_mode="hybrid", rerank=True, hyde=True),
+    "3c-voyage": _step(PLAIN, VOYAGE_25, search_mode="hybrid", rerank=True),
+    "3e-voyage-rerank-3": _step(PLAIN, VOYAGE_3, search_mode="hybrid", rerank=True),
+    "3d-dense-voyage": _step(PLAIN, VOYAGE_25, rerank=True),
+    "4-hyde": _step(PLAIN, VOYAGE_25, search_mode="hybrid", rerank=True, hyde=True),
     #crag and self-rag only act after retrieval, so they reuse step 3c's stored chunks
-    "5-crag": _step(PLAIN, "voyage", "3c-voyage", search_mode="hybrid", rerank=True,
+    "5-crag": _step(PLAIN, VOYAGE_25, "3c-voyage", search_mode="hybrid", rerank=True,
                     enable_crag=True),
-    "6b-self-rag-reretrieve": _step(PLAIN, "voyage", "3c-voyage", search_mode="hybrid", rerank=True,
+    "6b-self-rag-reretrieve": _step(PLAIN, VOYAGE_25, "3c-voyage", search_mode="hybrid", rerank=True,
                         enable_self_reflective=True),
 }
 
@@ -66,7 +68,10 @@ def activate(step: dict) -> None:
         settings.qdrant_collection_name = step["collection"]
         vector_store.invalidate_sparse_index()
     reranker = rag_service._reranker
-    reranker.backend = "voyage" if step["reranker"] == "voyage" else "local"
+    if step["reranker"] in (VOYAGE_25, VOYAGE_3):
+        reranker.backend, settings.voyage_model = "voyage", step["reranker"]
+    else:
+        reranker.backend = "local"
     if reranker.backend == "local" and settings.reranker_model != step["reranker"]:
         settings.reranker_model = step["reranker"]
         reranker._local_model = None
@@ -79,7 +84,7 @@ def _strict_rerank(query: str, chunks: list[RetrievedChunk], top_k: int) -> list
     reranker = rag_service._reranker
     if reranker.backend == "local":
         return reranker._rerank_local(query, chunks, top_k)
-    reranking._voyage_rate_limiter._min_interval = 21.0  # exactly 3/min still trips the 3 rpm cap
+    reranking._voyage_rate_limiter._min_interval = 63.0 / settings.voyage_rerank_rpm  # 5% spare: exactly 3/min still trips a 3 rpm cap
     for _ in range(4):
         try:
             return reranker._rerank_voyage(query, chunks, top_k)

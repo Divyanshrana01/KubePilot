@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #this class holds all the config for the whole app.
@@ -65,6 +67,11 @@ class settings(BaseSettings):
     output_toxicity_threshold: float = 0.5
     max_validation_retries: int = 2
 
+    #the retrieval setup every question gets. picked by the benchmark (see eval/RESULTS.md)
+    #and set only here, never by the client. eval passes its own flags to compare setups.
+    search_mode: Literal["dense", "sparse", "hybrid"] = "hybrid"
+    retrieval_top_k: int = 5
+
     #hyde settings, generate fake answers to improve search
     hyde_num_hypotheses: int = 3
     hyde_enabled_by_default: bool = False
@@ -72,18 +79,20 @@ class settings(BaseSettings):
     #prefix each chunk with its document/section headings before embedding (applied at ingest)
     chunk_headings: bool = False
 
-    #hybrid search uses both dense and sparse vectors together
-    hybrid_search_enabled: bool = True
+    #reciprocal rank fusion, merges the dense and sparse rankings in hybrid search
     rrf_k: int = 60
 
     #reranker settings, used to re-score retrieved chunks
     reranker_backend: str = "local"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     voyage_api_key: str = ""
-    voyage_model: str = "rerank-2.5"
+    voyage_model: str = "rerank-3"
     #free voyage accounts (no payment method on file) are capped at 3 requests/min,
     #so we throttle to just under that instead of burning retries on 429s
     voyage_rerank_rpm: int = 3
+    #lifetime cap on rerank tokens, about 5,000 questions. voyage has no spending cap of its own
+    #that we could find, so past this the app stops calling it and keeps the search order
+    voyage_token_limit: int = 20_000_000
     reranker_initial_top_k: int = 20
     reranking_enabled_by_default: bool = True
 

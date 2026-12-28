@@ -3,8 +3,12 @@ import threading
 import time
 from typing import cast
 
+from langsmith import traceable
+
 from app.config import settings
 from app.models import RetrievedChunk
+from app.services.background import background
+from app.services.redis_client import get_redis_client
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +21,7 @@ class _RateLimiter:
         self._lock = threading.Lock()
         self._last_call = 0.0
 
+    @traceable(name="rerank_rate_limit_wait")
     def wait(self) -> None:
         with self._lock:
             now = time.monotonic()
@@ -27,6 +32,36 @@ class _RateLimiter:
 
 
 _voyage_rate_limiter = _RateLimiter(settings.voyage_rerank_rpm)
+
+
+#counts voyage tokens in redis, so the total survives restarts.
+#shortcut: a fresh process learns the total after its first call, so each restart can overshoot
+#by a few calls, and calls made while redis is down are only counted until the next restart
+class _TokenMeter:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._used = 0
+
+    def check(self) -> None:
+        if self._used >= settings.voyage_token_limit:
+            raise RuntimeError(f"Voyage token limit reached ({self._used} used)")
+
+    def add(self, tokens: int) -> None:
+        with self._lock:
+            self._used += tokens
+        background.submit(self._sync, tokens)
+
+    def _sync(self, tokens: int) -> None:
+        try:
+            total = int(get_redis_client().incrby("voyage_tokens_used", tokens))
+        except Exception as exc:
+            logger.warning("Could not save the Voyage token count: %s", exc)
+            return
+        with self._lock:
+            self._used = max(self._used, total)
+
+
+_voyage_tokens = _TokenMeter()
 
 
 #reorders chunks already pulled by the vector/sparse search using a smarter model
@@ -67,6 +102,7 @@ class Reranker:
 
     #main entry point: pick local or voyage backend, rerank, and if anything blows up
     #just fall back to returning the chunks in their original order instead of erroring out
+    @traceable
     def rerank(
         self,
         query: str,
@@ -117,6 +153,7 @@ class Reranker:
         chunks: list[RetrievedChunk],
         top_k: int,
     ) -> list[RetrievedChunk]:
+        _voyage_tokens.check()
         client = self._load_voyage_client()
         documents = [chunk.text for chunk in chunks]
         _voyage_rate_limiter.wait()
@@ -126,6 +163,7 @@ class Reranker:
             model=settings.voyage_model,
             top_k=top_k,
         )
+        _voyage_tokens.add(result.total_tokens)
 
         # Map results back to RetrievedChunk
         reranked: list[RetrievedChunk] = []

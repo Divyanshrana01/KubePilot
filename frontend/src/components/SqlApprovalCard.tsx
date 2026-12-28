@@ -25,18 +25,18 @@ export function SqlApprovalCard({ block, onDecision }: SqlApprovalCardProps) {
   }
 
   return (
-    <Card className="border-amber-500/30 bg-amber-500/5">
+    <Card className="shadow-none">
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-sm text-amber-400">
+        <CardTitle className="flex items-center gap-2 font-display text-xl">
           <Database className="h-4 w-4" />
-          Approval required before running SQL
+          Approve this query before it runs
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {block.explanation && (
-          <p className="text-sm text-muted-foreground">{block.explanation}</p>
+          <p className="text-base">{block.explanation}</p>
         )}
-        <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs leading-relaxed">
+        <pre className="whitespace-pre-wrap rounded-sm bg-muted p-3 text-sm leading-relaxed">
           <code>{block.sql}</code>
         </pre>
         <div className="flex gap-2">

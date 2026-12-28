@@ -1,16 +1,8 @@
 // These types mirror the Pydantic models in app/models.py. Keep them in sync with the
 // backend — or, later, generate this file from the FastAPI /openapi.json (openapi-typescript).
 
-export type SearchMode = "dense" | "sparse" | "hybrid";
-
 export interface QueryRequest {
   question: string;
-  top_k: number;
-  enable_hyde: boolean;
-  search_mode: SearchMode;
-  enable_rerank: boolean | null;
-  enable_crag: boolean;
-  enable_self_reflective: boolean;
 }
 
 export interface RetrievedChunkPreview {

@@ -1,47 +1,56 @@
+@import "@fontsource/alegreya/latin-500.css";
+@import "@fontsource/alegreya/latin-700.css";
+@import "@fontsource/alegreya/latin-500-italic.css";
+@import "@fontsource/alegreya-sans/latin-400.css";
+@import "@fontsource/alegreya-sans/latin-400-italic.css";
+@import "@fontsource/alegreya-sans/latin-500.css";
+@import "@fontsource/alegreya-sans/latin-700.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Pale sea blue and one magenta accent, as on a nautical chart. `.dark` is its night palette. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    --background: 197 45% 97%;
+    --foreground: 199 55% 16%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 221 83% 53%;
-    --radius: 0.65rem;
+    --card-foreground: 199 55% 16%;
+    --primary: 319 73% 37%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 197 42% 90%;
+    --secondary-foreground: 199 55% 16%;
+    --muted: 197 42% 92%;
+    --muted-foreground: 199 28% 34%;
+    --accent: 197 42% 90%;
+    --accent-foreground: 199 55% 16%;
+    --destructive: 4 66% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 197 30% 80%;
+    --input: 197 24% 52%;
+    --ring: 319 73% 37%;
+    --radius: 0.375rem;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 96%;
-    --card: 222 44% 10%;
-    --card-foreground: 210 40% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 15%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 63% 45%;
-    --destructive-foreground: 210 40% 96%;
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 217 91% 60%;
+    --background: 200 56% 10%;
+    --foreground: 195 35% 91%;
+    --card: 200 50% 14%;
+    --card-foreground: 195 35% 91%;
+    --primary: 325 82% 73%;
+    --primary-foreground: 320 60% 12%;
+    --secondary: 200 44% 20%;
+    --secondary-foreground: 195 35% 91%;
+    --muted: 200 44% 18%;
+    --muted-foreground: 196 22% 70%;
+    --accent: 200 44% 20%;
+    --accent-foreground: 195 35% 91%;
+    --destructive: 6 85% 72%;
+    --destructive-foreground: 6 60% 12%;
+    --border: 200 38% 24%;
+    --input: 199 26% 46%;
+    --ring: 325 82% 73%;
   }
 
   * {
@@ -52,35 +61,46 @@
     margin: 0;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: "Alegreya Sans", system-ui, sans-serif;
+    font-size: 1.0625rem;
     -webkit-font-smoothing: antialiased;
   }
 }
 
-/* Markdown answer formatting inside chat bubbles */
+/* Markdown answer formatting */
+.prose-chat {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
 .prose-chat p {
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.75rem;
 }
 .prose-chat p:last-child {
   margin-bottom: 0;
 }
 .prose-chat ul,
 .prose-chat ol {
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.75rem;
   padding-left: 1.25rem;
+}
+.prose-chat ul {
+  list-style: disc;
+}
+.prose-chat ol {
+  list-style: decimal;
 }
 .prose-chat code {
   background: hsl(var(--muted));
   padding: 0.1rem 0.35rem;
-  border-radius: 0.3rem;
+  border-radius: 0.2rem;
   font-size: 0.85em;
 }
 .prose-chat pre {
   background: hsl(var(--muted));
   padding: 0.75rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius);
   overflow-x: auto;
-  margin: 0 0 0.6rem;
+  margin: 0 0 0.75rem;
 }
 .prose-chat pre code {
   background: transparent;

@@ -6,7 +6,6 @@ K8s IT-Ops edition — per-lesson feature detection + Eval Dashboard.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 

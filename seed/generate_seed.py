@@ -150,7 +150,8 @@ for i in range(1, NUM_CLUSTERS + 1):
     j = 2
     #if the name already exists, keep appending a counter until its unique
     while name in used_names:
-        name = f"{base}-{j}"; j += 1
+        name = f"{base}-{j}"
+        j += 1
     used_names.add(name)
     clusters.append((
         i, name, region, env,

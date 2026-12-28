@@ -3,7 +3,6 @@ from typing import Any
 
 from fastapi import APIRouter
 from loguru import logger
-import openai
 
 from app.config import settings
 

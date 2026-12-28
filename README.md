@@ -27,7 +27,7 @@ A **React + TypeScript** single-page app (Vite + Tailwind, shadcn-style componen
 
 ![RAG answer with the pipeline trace panel](docs/screenshots/04-rag-answer-trace.png)
 
-*An answer with inline citations next to the live trace panel — route, CRAG relevance score, Self-RAG iterations, retrieved chunks with rerank scores, and cache hit. The composer exposes per-request pipeline flags (search mode, top_k, HyDE, rerank, CRAG, Self-RAG).*
+*An answer with inline citations next to the live trace panel — route, CRAG relevance score, Self-RAG iterations, retrieved chunks with rerank scores, and cache hit.*
 
 | Text2SQL — human approval | Natural-language SQL answer |
 |---|---|
@@ -111,7 +111,7 @@ flowchart TD
 ```
 
 - **Streaming** (`POST /query/stream`, SSE) handles the `rag` and `chitchat` paths token-by-token; `sql`/`hybrid` stream a single terminal event carrying the `pending_sql` block, then approval continues via `POST /query/sql/execute`.
-- CRAG and Self-RAG are feature-flagged per request (`enable_crag`, `enable_self_reflective`) and measured independently in the [evaluation results](eval/RESULTS.md).
+- Retrieval settings are fixed on the server in `app/config.py`: hybrid search, rerank and CRAG on, HyDE and Self-RAG off. Each choice comes from the [evaluation results](eval/RESULTS.md); users never have to pick.
 
 ---
 
@@ -127,7 +127,7 @@ flowchart TD
 | Caching | Upstash Redis (5-tier, SHA-256 keys, per-tier TTL) |
 | Embeddings | text-embedding-3-small (1536-dim) |
 | LLM | GPT-4o (answers) / GPT-4o-mini (routing + grading) |
-| Reranking | Voyage `rerank-2.5` / local cross-encoder (MiniLM by default) |
+| Reranking | Voyage `rerank-3` / local cross-encoder (MiniLM by default) |
 | Web fallback | Tavily API |
 | Evaluation | RAGAS |
 | Security | Pydantic v2, PyJWT, OpenAI moderation, llm-guard, tiktoken |
@@ -137,7 +137,7 @@ flowchart TD
 
 ## Features
 
-- **Streaming React UI** — SSE pipeline-stage events + answer-token streaming, pipeline trace panel, clickable sources, Text2SQL approval card, per-request flag toggles, “improve this answer” suggestions
+- **Streaming React UI** — SSE pipeline-stage events + answer-token streaming, pipeline trace panel, clickable sources, Text2SQL approval card
 - **Advanced RAG** — HyDE, CRAG (corrective + Tavily fallback), Self-RAG reflection
 - **Hybrid search** — dense + BM25 sparse, RRF fusion (k=60), cross-encoder reranking
 - **LangGraph orchestration** — state machine, conditional edges, Postgres checkpointing
@@ -145,7 +145,8 @@ flowchart TD
 - **Intent routing** — `chitchat` / `rag` / `sql` / `hybrid`, with a regex fast-path so greetings skip retrieval
 - **5-tier Redis caching** — TTL matched to data volatility, SHA-256 keys
 - **9-layer defense-in-depth guardrails** — see below
-- **Performance** — cached BM25 index (built once, warmed at startup), startup model warmups, parallelized HyDE, threadpooled blocking work, bounded LLM timeouts
+- **Performance** — cached BM25 index (built once, warmed at startup), startup model warmups, parallelized HyDE, threadpooled blocking work, bounded LLM timeouts; safety check and routing overlap, and the answer is drafted while its passages are graded (dropped, never shown, if the grade fails)
+- **Observability** — LangSmith traces of every step (routing, search, rerank, grading, generation) with timings and token use; the raw question is never recorded, only the PII-redacted one
 - **RAGAS evaluation** — faithfulness, answer relevancy, context precision, context recall
 
 ---
@@ -234,6 +235,11 @@ JWT_SECRET_KEY=
 # Optional: the reranker used in the final pipeline
 # RERANKER_BACKEND=voyage
 # VOYAGE_API_KEY=
+# VOYAGE_RERANK_RPM=2000                   # default 3, the limit without a payment method: questions asked close together then wait up to 20s
+# VOYAGE_TOKEN_LIMIT=20000000              # stops calling Voyage after this many tokens (~5,000 questions)
+# LANGSMITH_TRACING=true                   # optional tracing
+# LANGSMITH_API_KEY=
+# LANGSMITH_PROJECT=kubepilot
 EOF
 
 docker compose up -d                       # app :8000 + Postgres + Qdrant
@@ -280,13 +286,7 @@ POST /auth/register | POST /auth/login      {username, password} -> {token}
 
 POST /query                                 # non-streaming
 {
-  "question": "Why are pods in CrashLoopBackOff after the last deploy?",
-  "search_mode": "hybrid",                  # dense | sparse | hybrid
-  "top_k": 5,
-  "enable_hyde": false,
-  "enable_rerank": true,
-  "enable_crag": true,
-  "enable_self_reflective": false
+  "question": "Why are pods in CrashLoopBackOff after the last deploy?"
 }
 -> ChatResponse { answer, sources, confidence, pending_sql, cache_hit, metadata }
 
@@ -316,6 +316,7 @@ Each technique is added one at a time to the best pipeline so far and kept only 
 | 3a | + rerank, MiniLM (local) | 0.706 | 0.859 | 0.751 | – | – | – | – | ❌ no clear gain |
 | 3b | + rerank, BGE v2-m3 (local) | 0.789 | 0.901 | 0.801 | 0.968 | 0.918 | 0.972 | 0.893 | good, beaten by 3c |
 | 3c | + rerank, Voyage `rerank-2.5` | **0.873** | **0.981** | **0.881** | 0.958 | **0.956** | **0.986** | 0.912 | ✅ **biggest win** |
+| 3e | rerank with Voyage `rerank-3` instead | 0.867 | 0.969 | 0.877 | – | – | – | – | ✅ in use: ties with 3c, has free tokens |
 | 4 | + HyDE | 0.880 | 0.981 | 0.885 | – | – | – | – | ❌ +0.004 nDCG for 3 extra LLM calls |
 | 5 | + CRAG web fallback | as 3c | as 3c | as 3c | 0.958 | 0.949 | 0.961 | 0.895 | ✅ kept for out-of-corpus questions (below) |
 | 6a | + Self-RAG, re-asking on the same chunks | as 3c | as 3c | as 3c | 0.884 | 0.961 | 0.992 | 0.857 | ❌ less faithful |
@@ -323,7 +324,7 @@ Each technique is added one at a time to the best pipeline so far and kept only 
 
 Steps 5 and 6 start from step 3c's chunks and are compared with step 3c. "–" means not measured: RAGAS was skipped where retrieval had already ruled a step out, and 6b adds chunks only for the answers it retries.
 
-**Final pipeline: hybrid search + Voyage rerank + CRAG**, on held-out questions:
+**Final pipeline: hybrid search + Voyage rerank + CRAG**, on held-out questions. Measured with `rerank-2.5`; the app now runs `rerank-3`, which ties with it on retrieval, but the answer scores have not been re-measured:
 
 | Held-out (43 questions) | Baseline | Final | Change (95% CI) |
 |---|---|---|---|

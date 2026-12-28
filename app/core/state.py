@@ -17,7 +17,6 @@ class GraphState(TypedDict):
     # --- Input, set once at the start of a run ---
     question: str
     user_id: str
-    flags: dict
 
     # --- Routing: which path (sql / rag / hybrid) classify_intent picked ---
     intent: str | None

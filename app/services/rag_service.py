@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import itertools
 import time
 
+from langsmith import traceable
 from loguru import logger
 
 from app.models import (
@@ -19,6 +21,7 @@ from app.security.system_prompt import (
     build_streaming_system_prompt,
     build_system_prompt,
 )
+from app.services.background import background
 from app.services.embedding_service import embed_texts
 from app.services.llm_service import generate, generate_stream
 from app.services.reranking import Reranker
@@ -45,8 +48,8 @@ def _flag(flags: dict | None, key: str, default):
 #if reranking is on, we overfetch a larger candidate pool first since the reranker
 #needs more options than top_k to actually improve on the initial ranking.
 def _retrieve(question: str, flags: dict | None = None) -> list[RetrievedChunk]:
-    top_k = int(_flag(flags, "top_k", 5))
-    mode = _flag(flags, "search_mode", "dense")
+    top_k = int(_flag(flags, "top_k", settings.retrieval_top_k))
+    mode = _flag(flags, "search_mode", settings.search_mode)
     use_rerank = bool(_flag(flags, "rerank", settings.reranking_enabled_by_default))
     use_hyde = bool(_flag(flags, "hyde", settings.hyde_enabled_by_default))
     fetch_k = max(top_k, settings.reranker_initial_top_k) if use_rerank else top_k
@@ -80,7 +83,7 @@ def _generate(
     crag_triggered: bool = False,
     flags: dict | None = None,
 ) -> ChatResponse:
-    enable_self_reflective = bool(_flag(flags, "enable_self_reflective", False))
+    enable_self_reflective = bool(_flag(flags, "enable_self_reflective", settings.self_reflective_enabled_by_default))
 
     spotlighted = build_spotlighted_context(chunks)
     system = build_system_prompt()
@@ -141,13 +144,13 @@ def _generate(
 def _cache_context(flags: dict | None) -> dict:
     use_rerank = bool(_flag(flags, "rerank", settings.reranking_enabled_by_default))
     return {
-        "search_mode": _flag(flags, "search_mode", "dense"),
-        "top_k": int(_flag(flags, "top_k", 5)),
+        "search_mode": _flag(flags, "search_mode", settings.search_mode),
+        "top_k": int(_flag(flags, "top_k", settings.retrieval_top_k)),
         "rerank": use_rerank,
         "rerank_backend": settings.reranker_backend if use_rerank else None,
         "hyde": bool(_flag(flags, "hyde", settings.hyde_enabled_by_default)),
         "crag": bool(_flag(flags, "enable_crag", settings.crag_enabled_by_default)),
-        "self_reflective": bool(_flag(flags, "enable_self_reflective", False)),
+        "self_reflective": bool(_flag(flags, "enable_self_reflective", settings.self_reflective_enabled_by_default)),
     }
 
 
@@ -238,6 +241,15 @@ def run_chitchat_stream(question: str):
     }
 
 
+#starts the answer in the background and returns (future of the first token, the token stream)
+def _start_answer(question: str, chunks: list[RetrievedChunk]):
+    prompt = f"{build_spotlighted_context(chunks)}\n\nQuestion: {question}"
+    stream = generate_stream(build_streaming_system_prompt(), prompt)
+    return background.submit(next, stream, ""), stream
+
+
+#reduce_fn keeps only the final event in the trace instead of every streamed token
+@traceable(reduce_fn=lambda events: events[-1] if events else None)
 def run_rag_stream(question: str, flags: dict | None = None):
     cache_ctx = _cache_context(flags)
     cached = query_cache.get_rag_answer(question, cache_ctx)
@@ -258,7 +270,10 @@ def run_rag_stream(question: str, flags: dict | None = None):
         return
 
     yield {"type": "stage", "stage": "retrieving"}
-    chunks = _retrieve(question, flags=flags)
+    retrieved = chunks = _retrieve(question, flags=flags)
+    #most questions pass the relevance check, so start the answer while it runs. nothing is
+    #shown until the check passes; if it fails, this answer is dropped and a new one is written
+    first_token, stream = _start_answer(question, retrieved)
 
     enable_crag = bool(_flag(flags, "enable_crag", settings.crag_enabled_by_default))
     evaluation: CRAGEvaluation | None = None
@@ -268,11 +283,12 @@ def run_rag_stream(question: str, flags: dict | None = None):
         chunks, evaluation, triggered = _apply_crag(question, chunks, flags)
 
     yield {"type": "stage", "stage": "generating"}
-    spotlighted = build_spotlighted_context(chunks)
-    system = build_streaming_system_prompt()
+    if chunks is not retrieved:
+        first_token.add_done_callback(lambda _, dropped=stream: dropped.close())
+        first_token, stream = _start_answer(question, chunks)
 
     parts: list[str] = []
-    for delta in generate_stream(system, f"{spotlighted}\n\nQuestion: {question}"):
+    for delta in itertools.chain([first_token.result()], stream):
         parts.append(delta)
         yield {"type": "token", "text": delta}
     answer = "".join(parts).strip()

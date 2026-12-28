@@ -69,7 +69,7 @@ def retrieve_rag(state: GraphState) -> dict:
     Only reached on the "hybrid" path (see build_graph), to gather document
     context before the SQL side of the answer is generated.
     """
-    response = run_rag(state["question"], flags=state.get("flags", {}))
+    response = run_rag(state["question"])
     return {
         "retrieved_chunks": response.sources,
         # build_spotlighted_context expects chunk-like objects with
@@ -186,7 +186,7 @@ def generate_answer(state: GraphState) -> dict:
     if intent == "hybrid":
         return _generate_hybrid_answer(state)
 
-    response = run_rag(state["question"], flags=state.get("flags", {}))
+    response = run_rag(state["question"])
     chunk_previews = [
         chunk.model_dump() for chunk in response.metadata.retrieved_chunks
     ]

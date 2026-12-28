@@ -1,7 +1,6 @@
 # Pydantic models
 
 import re
-from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 #these regex patterns catch common tricks people use to hijack the AI. this is a cheap
@@ -75,7 +74,8 @@ class ChatResponse(BaseModel):
     cache_hit: bool = False
     metadata: ResponseMetadata = Field(default_factory=ResponseMetadata)
 
-#this is the request body for the /query endpoint (direct RAG query with flags)
+#request body for /query and /query/stream. only the question: retrieval settings live in
+#app/config.py, so a client can't switch the pipeline to a worse setup
 class QueryRequest(BaseModel):
     question: str = Field(
         ...,
@@ -83,12 +83,6 @@ class QueryRequest(BaseModel):
         max_length=2000,
         description="User question",
     )
-    top_k: int = Field(default=5, ge=1, le=50)
-    enable_hyde: bool = False
-    search_mode: Literal["dense", "sparse", "hybrid"] = "hybrid"
-    enable_rerank: bool | None = None
-    enable_crag: bool = True
-    enable_self_reflective: bool = False  #opt-in: adds reflect-and-retry loop, costs extra LLM calls
 
     #reuse the shared free-text validator (strip, reject empty/symbol-only, block injections)
     @field_validator("question")

@@ -1,9 +1,13 @@
 import json
 import uuid
+from collections.abc import Callable
+from concurrent.futures import Future, wait
+from itertools import chain
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
+from langsmith import get_current_run_tree, traceable
 from loguru import logger
 from openai import OpenAIError
 
@@ -16,6 +20,8 @@ from app.security.content_moderation import moderate_and_redact, redact_pii
 from app.security.input_guard import check_input_safe
 from app.security.input_restructuring import count_tokens, restructure_input
 from app.security.token_budget import check_budget, consume_budget
+from app.services.background import background
+from app.services.embedding_service import embed_texts
 from app.services.rag_service import run_chitchat_stream, run_rag_stream
 from app.services.router_service import classify_intent
 
@@ -31,7 +37,12 @@ def _estimate_tokens(question: str) -> int:
 #daily token budget, input restructuring, PII redaction, and the input guard. Raises the right
 #HTTPException on any block/limit; returns the cleaned question plus the estimated token spend
 #so the caller can consume the budget once an answer is actually produced.
-def _prepare_input(question: str, user: User) -> tuple[str, int]:
+#on_redacted is called with the cleaned question just before the guard, for work that can overlap it.
+#the question still holds personal data here, so its trace must not record the input
+@traceable(name="safety_checks", process_inputs=lambda _: {})
+def _prepare_input(
+    question: str, user: User, on_redacted: Callable[[str], None] | None = None
+) -> tuple[str, int]:
     allowed, _, _ = is_allowed_user(
         user.id,
         limit=settings.rate_limit_requests,
@@ -55,6 +66,8 @@ def _prepare_input(question: str, user: User) -> tuple[str, int]:
 
     #redact before the guard: its moderation check sends the text to openai
     moderated_in = redact_pii(restructured)
+    if on_redacted:
+        on_redacted(moderated_in)
 
     try:
         guard_allowed, guard_reason = check_input_safe(moderated_in)
@@ -68,21 +81,6 @@ def _prepare_input(question: str, user: User) -> tuple[str, int]:
         raise HTTPException(status_code=400, detail=f"injection_blocked: {guard_reason}")
 
     return moderated_in, estimated
-
-
-#builds the per-request flag dict the rag pipeline expects. keys must stay "hyde"/"rerank"
-#(not "enable_hyde"/"enable_rerank") to match _flag()/_cache_context() in rag_service.py.
-def _flags_from_body(body: QueryRequest) -> dict:
-    flags = {
-        "top_k": body.top_k,
-        "search_mode": body.search_mode,
-        "hyde": body.enable_hyde,
-        "enable_crag": body.enable_crag,
-        "enable_self_reflective": body.enable_self_reflective,
-    }
-    if body.enable_rerank is not None:
-        flags["rerank"] = body.enable_rerank
-    return flags
 
 
 #turns a graph-run's final state into the response shape the api returns.
@@ -126,11 +124,10 @@ def query(
 ) -> ChatResponse:
     #rate limit, token budget, input restructuring, PII redaction, input guard
     moderated_in, estimated = _prepare_input(body.question, user)
-    flags = _flags_from_body(body)
 
     thread_id = str(uuid.uuid4())
     result = graph.invoke(
-        {"question": moderated_in, "user_id": user.id, "flags": flags},
+        {"question": moderated_in, "user_id": user.id},
         config={"configurable": {"thread_id": thread_id}},
     )
 
@@ -170,17 +167,32 @@ def query_stream(
     body: QueryRequest,
     user: User = Depends(get_current_user),
 ) -> StreamingResponse:
-    moderated_in, estimated = _prepare_input(body.question, user)
-    flags = _flags_from_body(body)
+    jobs: dict[str, Future] = {}
 
-    def event_gen():
+    #routing and the search embedding only need the redacted question, so they run while the
+    #guard checks it. their results are not used unless it passes. embed_texts caches the
+    #embedding; if it fails here, the search makes the call itself
+    def start_jobs(question: str) -> None:
+        jobs["intent"] = background.submit(classify_intent, question)
+        jobs["embedding"] = background.submit(embed_texts, [question])
+
+    #the raw question holds personal data, so the trace records the redacted one instead
+    @traceable(
+        name="answer_question",
+        process_inputs=lambda _: {},
+        reduce_fn=lambda events: events[-1] if events else None,
+    )
+    def event_gen(raw_question: str):
+        question, estimated = _prepare_input(raw_question, user, start_jobs)
+        if run := get_current_run_tree():
+            run.inputs = {"question": question}
+        yield _sse({"type": "stage", "stage": "routing"})
         try:
-            yield _sse({"type": "stage", "stage": "routing"})
-            intent = classify_intent(moderated_in)
+            intent = jobs["intent"].result()
 
             #greetings / small talk: stream a direct reply, skip retrieval entirely
             if intent == "chitchat":
-                for ev in run_chitchat_stream(moderated_in):
+                for ev in run_chitchat_stream(question):
                     if ev.get("type") == "done":
                         _allowed, redacted, _ = moderate_and_redact(ev.get("answer", ""))
                         ev = {**ev, "answer": redacted}
@@ -189,7 +201,8 @@ def query_stream(
                 return
 
             if intent == "rag":
-                for ev in run_rag_stream(moderated_in, flags=flags):
+                wait([jobs["embedding"]])
+                for ev in run_rag_stream(question):
                     if ev.get("type") == "done":
                         #redact PII from the assembled answer before the final payload
                         _allowed, redacted, _ = moderate_and_redact(ev.get("answer", ""))
@@ -201,7 +214,7 @@ def query_stream(
             #sql / hybrid: run the graph to either the approval interrupt or a final answer
             thread_id = str(uuid.uuid4())
             result = graph.invoke(
-                {"question": moderated_in, "user_id": user.id, "flags": flags},
+                {"question": question, "user_id": user.id},
                 config={"configurable": {"thread_id": thread_id}},
             )
             response = _response_from_state(result, thread_id)
@@ -234,8 +247,11 @@ def query_stream(
             logger.exception("streaming query failed")
             yield _sse({"type": "error", "detail": str(exc)})
 
+    events = event_gen(body.question)
+    #runs the safety checks now, so a blocked question gets a normal HTTP error, not a stream
+    first = next(events)
     return StreamingResponse(
-        event_gen(),
+        chain([first], events),
         media_type="text/event-stream",
         #disable proxy/browser buffering so events flush as they're produced
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

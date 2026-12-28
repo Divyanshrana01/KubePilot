@@ -2,7 +2,7 @@
 evaluates the wrong pipeline. These tests pin what each profile really runs."""
 import pytest
 
-from app.models import ReflectionResult, RetrievedChunk
+from app.models import QueryRequest, ReflectionResult, RetrievedChunk
 from app.services import rag_service
 from eval.bench import STEPS
 from eval.profiles import PROFILES
@@ -58,3 +58,16 @@ def test_self_rag_searches_again_but_answers_the_original_question(monkeypatch):
     assert searches == ["refined"]
     assert [p.endswith("Question: original") for p in prompts] == [True, True]
     assert [c.text for c in resp.metadata.retrieved_chunks] == ["old", "new"]
+
+
+def test_users_get_the_benchmarked_setup_and_cannot_change_it(calls):
+    # the api takes only a question: settings an old or hand-made client sends are dropped
+    body = QueryRequest(question="What is a pod?", search_mode="dense", enable_hyde=True)
+    assert body.model_dump() == {"question": "What is a pod?"}
+
+    chunks = rag_service._retrieve(body.question)
+    assert calls == {"hybrid", "rerank"}
+    assert rag_service._cache_context(None)["search_mode"] == "hybrid"
+    assert rag_service._cache_context(None)["crag"] is True
+    assert rag_service._cache_context(None)["self_reflective"] is False
+    assert chunks

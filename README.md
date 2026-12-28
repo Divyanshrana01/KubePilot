@@ -46,38 +46,7 @@ A **React + TypeScript** single-page app (Vite + Tailwind). Answers stream in ov
 
 ## Architecture
 
-```
-SRE / User  ──  React SPA (Vite + Tailwind, SSE streaming)
-        |  HTTPS + JWT Bearer
-   FastAPI Service  (REST + Server-Sent Events)
-        |
-   9-Layer Input Security Pipeline
-   (Pydantic/regex, JWT, Rate Limit, Token Budget, Restructure, PII Redaction, Input Guard)
-        |
-   5-Tier Redis Cache (Upstash)
-   Embedding 7d | Intent 24h | SQL Gen 24h | SQL Result 15m | RAG Answer 1h
-        |
-   LangGraph State Machine
-   (Postgres-checkpointed, conditional edges, interrupt() for human-in-the-loop)
-        |
-   Intent Router  ->  chitchat / rag / sql / hybrid / off_topic (fixed refusal)
-        |
-   +----------------+----------------------+-------------------------+
-   | chitchat       | RAG Pipeline         | Text2SQL Pipeline       |
-   | direct reply   | HyDE (opt)           | Generate SQL (GPT-4o)   |
-   | (no retrieval) | Embed + Hybrid       | Validate (SELECT-only)  |
-   |                | RRF (k=60) + Rerank  | interrupt() — HITL      |
-   |                | CRAG grade + Tavily  | Execute (read-only)     |
-   |                | Spotlighting (L8)    | Synthesize NL answer    |
-   +----------------+----------------------+-------------------------+
-        |
-   LLM Answer Generation (GPT-4o, grounded on spotlighted context)
-   Self-RAG Reflect (opt-in: search again with a refined question, max 2)   [non-streaming path]
-        |
-   Output Security (Output Moderation + PII Redaction, Schema Validation)
-        |
-   ChatResponse / SSE stream  ->  User
-```
+![How KubePilot answers a question: safety checks, a scope decision, then one of four paths, and a final clean-up before the answer is saved](Architecture.png)
 
 ---
 

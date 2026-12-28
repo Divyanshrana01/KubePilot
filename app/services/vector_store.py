@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 import uuid
 
+from langsmith import traceable
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
@@ -120,6 +121,7 @@ def sparse_search(query_text: str, top_k: int = 5) -> list[RetrievedChunk]:
 
 
 #runs both dense and sparse search then merges the two ranked lists into one with rrf
+@traceable(run_type="retriever", process_inputs=lambda i: {"query": i["query_text"], "top_k": i.get("top_k")})
 def hybrid_search(
     query_embedding: list[float],
     query_text: str,

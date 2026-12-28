@@ -3,6 +3,8 @@ import logging
 import re
 from typing import Literal
 
+from langsmith import traceable
+
 from app.config import settings
 from app.services.llm_service import generate_with_json
 from app.services.query_cache_service import query_cache
@@ -70,6 +72,7 @@ def _looks_like_document_question(question: str) -> bool:
     return any(hint in lowered for hint in _DOCUMENT_HINTS)
 
 
+@traceable
 def classify_intent(question: str) -> Intent:
     # Greetings / small talk: answer conversationally, never through retrieval. Checked first
     # and for free, so "hi" doesn't pay an LLM classification call or a cache round-trip.

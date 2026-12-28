@@ -4,6 +4,8 @@
 import json
 import logging
 
+from langsmith import traceable
+
 from app.config import settings
 from app.models import CRAGEvaluation, RetrievedChunk
 from app.services.llm_service import generate_with_json
@@ -25,10 +27,13 @@ Rate the overall relevance on a scale of 0.0 to 1.0, where:
 - 0.7-1.0: Highly relevant — documents directly answer the question
 
 Respond ONLY with a JSON object:
-{{"relevance_score": float, "relevance_label": "irrelevant"|"ambiguous"|"somewhat_relevant"|"highly_relevant", "confidence": float, "reasoning": str}}
+{{"relevance_score": float, "relevance_label": "irrelevant"|"ambiguous"|"somewhat_relevant"|"highly_relevant", "confidence": float}}
 """
+# No "reasoning" field on purpose: nothing reads it, and writing it out took about a third of
+# the grading time without changing any decision.
 
 
+@traceable
 def grade_chunks(question: str, chunks: list[RetrievedChunk]) -> CRAGEvaluation:
     """Grade retrieved chunks for relevance to the question."""
     documents = (
@@ -50,7 +55,6 @@ def grade_chunks(question: str, chunks: list[RetrievedChunk]) -> CRAGEvaluation:
             relevance_score=float(parsed.get("relevance_score", 0.0)),
             relevance_label=parsed.get("relevance_label", ""),
             confidence=float(parsed.get("confidence", 0.0)),
-            reasoning=parsed.get("reasoning", ""),
         )
     except Exception:
         logger.exception("Failed to grade chunks")

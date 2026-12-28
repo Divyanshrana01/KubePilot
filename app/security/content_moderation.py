@@ -5,6 +5,8 @@ import os
 import re
 from typing import Any
 
+from langsmith import traceable
+
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -139,6 +141,7 @@ def moderate_output(text: str) -> tuple[bool, str | None]:
     return True, None
 
 
+@traceable
 def moderate_and_redact(text: str) -> tuple[bool, str, str | None]:
     """Moderate output and redact PII. Returns (allowed, redacted_text, reason).
 

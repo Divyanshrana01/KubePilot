@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from langsmith import traceable
+
 from app.config import settings
 from app.services.llm_service import openai_client
 
@@ -47,6 +49,7 @@ def _get_scanners() -> list[Any]:
 
 
 #runs the user's question through all the input scanners, returns whats safe and whats not
+@traceable
 def scan_input(text: str) -> dict[str, Any]:
     #if llm-guard isnt installed just let everything through, dont block users over a missing dep
     if _SCAN_PROMPT is None:
@@ -79,6 +82,7 @@ def scan_input(text: str) -> dict[str, Any]:
 
 #asks openai's moderation model which harm categories the text falls into, empty if none.
 #raises openai.OpenAIError when the call fails, so the caller can reject the question
+@traceable
 def moderate_input(text: str) -> list[str]:
     result = _moderation_client.moderations.create(model="omni-moderation-latest", input=text).results[0]
     if not result.flagged:

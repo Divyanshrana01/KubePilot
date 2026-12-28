@@ -1,11 +1,14 @@
 import logging
 
+from langsmith import traceable
+
 from app.config import settings
 from app.models import RetrievedChunk
 
 logger = logging.getLogger(__name__)
 
 #used as a fallback retriever (e.g. CRAG) when local vector store results aren't good enough
+@traceable(run_type="retriever")
 def search_web(query: str, max_results: int = 5) -> list[RetrievedChunk]:
 
     if not settings.tavily_api_key:

@@ -86,7 +86,7 @@ class QueryRequest(BaseModel):
     )
     top_k: int = Field(default=5, ge=1, le=50)
     enable_hyde: bool = False
-    search_mode: Literal["dense", "sparse", "hybrid"] = "dense"
+    search_mode: Literal["dense", "sparse", "hybrid"] = "hybrid"
     enable_rerank: bool | None = None
     enable_crag: bool = True
     enable_self_reflective: bool = False  #opt-in: adds reflect-and-retry loop, costs extra LLM calls

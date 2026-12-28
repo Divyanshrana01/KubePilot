@@ -35,7 +35,8 @@ def upsert_chunks(chunks: list[RetrievedChunk], embeddings: list[list[float]]) -
     client  = get_client()
     points = [
         PointStruct(
-            id=str(uuid.uuid4()),
+            #content-derived id: re-seeding overwrites instead of indexing every chunk twice
+            id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.source}\n{chunk.text}")),
             vector=embedding,
             payload={"text": chunk.text, "source": chunk.source},
         )

@@ -22,6 +22,7 @@ from app.security.system_prompt import (
 from app.services.embedding_service import embed_texts
 from app.services.llm_service import generate, generate_stream
 from app.services.reranking import Reranker
+from app.services.sparse_vector_service import fuse_rrf
 from app.services.vector_store import search, hybrid_search, sparse_search
 from app.services.query_cache_service import query_cache
 from app.services.hyde import HyDERetriever
@@ -52,12 +53,15 @@ def _retrieve(question: str, flags: dict | None = None) -> list[RetrievedChunk]:
 
     if mode == "sparse":
         candidates = sparse_search(question, top_k=fetch_k)
+    elif mode == "hybrid" and use_hyde:
+        #hyde replaces the dense leg only; bm25 still matches the user's literal words
+        dense = _hyde_retriever.retrieve(question, top_k=max(fetch_k, 20))
+        sparse = sparse_search(question, top_k=max(fetch_k, 20))
+        candidates = fuse_rrf([dense, sparse], rrf_k=settings.rrf_k)[:fetch_k]
     elif mode == "hybrid":
         query_embedding = embed_texts([question])[0]
         candidates = hybrid_search(query_embedding, question, top_k=fetch_k)
     elif use_hyde:
-        #hyde only makes sense for dense search since it works by generating extra
-        #texts to embed and search with, not by changing how sparse/hybrid scoring works
         candidates = _hyde_retriever.retrieve(question, top_k=fetch_k)
     else:
         query_embedding = embed_texts([question])[0]
@@ -86,30 +90,33 @@ def _generate(
     def _retry_llm(retry_prompt: str, _error: str) -> str:
         return generate(system, retry_prompt)["text"]
 
-    def _ask(q: str):
-        raw = generate(system, f"{spotlighted}\n\nQuestion: {q}")["text"]
+    def _ask():
+        raw = generate(system, f"{spotlighted}\n\nQuestion: {question}")["text"]
         return validate_with_retry(raw, _retry_llm)
 
-    working_q = question
-    parsed = _ask(working_q)
+    parsed = _ask()
 
-    # Self-RAG: reflect on the answer; refine the question and retry if weak.
+    #self-rag: reflect on the answer; if weak, search again with a refined question and retry.
+    #the refined question is only a search query. answering it instead of the user's own words
+    #let the rewrite drift off topic (see eval/RESULTS.md).
     iterations = 0
     last_score: float | None = None
     final_refined: str | None = None
     if enable_self_reflective:
         while True:
             reflection = reflect_on_answer(
-                question=working_q,
+                question=question,
                 answer=parsed.answer,
                 context=spotlighted,
             )
             last_score = float(reflection.reflection_score)
             if not should_regenerate(reflection, iterations):
                 break
-            final_refined = reflection.refined_question or working_q
-            working_q = final_refined
-            parsed = _ask(working_q)
+            final_refined = reflection.refined_question or question
+            seen = {c.text for c in chunks}
+            chunks = chunks + [c for c in _retrieve(final_refined, flags) if c.text not in seen]
+            spotlighted = build_spotlighted_context(chunks)
+            parsed = _ask()
             iterations += 1
 
     chunk_previews = [

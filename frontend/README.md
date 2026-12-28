@@ -8,7 +8,7 @@ React + TypeScript + Vite + Tailwind SPA for the Enterprise RAG / Kubernetes SRE
 - Chat interface with markdown answers
 - **Pipeline trace panel** — surfaces the backend's `ResponseMetadata`: route, CRAG
   trigger + relevance score, Self-RAG reflection iterations/score, retrieved chunks,
-  cache hit, cost saved, and sources
+  cache hit, and sources
 - **SQL human-in-the-loop** — renders generated SQL with Approve / Reject, resuming the
   paused LangGraph run
 - Per-request pipeline flags (search mode, top_k, HyDE, rerank, CRAG, Self-RAG)

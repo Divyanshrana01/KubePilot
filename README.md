@@ -27,7 +27,7 @@ A **React + TypeScript** single-page app (Vite + Tailwind, shadcn-style componen
 
 ![RAG answer with the pipeline trace panel](docs/screenshots/04-rag-answer-trace.png)
 
-*An answer with inline citations next to the live trace panel — route, CRAG relevance score, Self-RAG iterations, retrieved chunks with rerank scores, cache hit, and cost saved. The composer exposes per-request pipeline flags (search mode, top_k, HyDE, rerank, CRAG, Self-RAG).*
+*An answer with inline citations next to the live trace panel — route, CRAG relevance score, Self-RAG iterations, retrieved chunks with rerank scores, and cache hit. The composer exposes per-request pipeline flags (search mode, top_k, HyDE, rerank, CRAG, Self-RAG).*
 
 | Text2SQL — human approval | Natural-language SQL answer |
 |---|---|
@@ -288,7 +288,7 @@ POST /query                                 # non-streaming
   "enable_crag": true,
   "enable_self_reflective": false
 }
--> ChatResponse { answer, sources, confidence, pending_sql, cache_hit, cost_saved, metadata }
+-> ChatResponse { answer, sources, confidence, pending_sql, cache_hit, metadata }
 
 POST /query/stream                          # same body; text/event-stream
                                             # events: stage -> token... -> done | error

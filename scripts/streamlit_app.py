@@ -382,11 +382,10 @@ def _render_answer_card(payload: dict[str, Any]) -> None:
     sources = payload.get("sources", [])
     confidence = payload.get("confidence", 0.0)
     cache_hit = payload.get("cache_hit", False)
-    cost_saved = payload.get("cost_saved", "$0.00")
     meta = payload.get("metadata", {}) or {}
 
     with st.container(border=True):
-        cols = st.columns([3, 1, 1, 1])
+        cols = st.columns([3, 1, 1])
         with cols[0]:
             if cache_hit:
                 st.markdown(_badge("⚡ Cache Hit", "green"), unsafe_allow_html=True)
@@ -396,8 +395,6 @@ def _render_answer_card(payload: dict[str, Any]) -> None:
             st.metric("Confidence", f"{confidence:.0%}")
         with cols[2]:
             st.metric("Sources", len(sources))
-        with cols[3]:
-            st.metric("Saved", cost_saved)
 
         st.divider()
         st.markdown("**Answer**")

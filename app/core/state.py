@@ -57,6 +57,5 @@ class GraphState(TypedDict):
     cache_hit: bool
     metadata: dict
 
-    # --- Telemetry: cache hits and cost savings surfaced for observability ---
+    # --- Telemetry: cache hits surfaced for observability ---
     cache_hits: dict[str, bool]
-    cost_saved_usd: float

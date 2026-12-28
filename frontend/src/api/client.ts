@@ -107,7 +107,6 @@ function toChatResponse(ev: Record<string, unknown>): ChatResponse {
     confidence: (ev.confidence as number) ?? 0,
     pending_sql: (ev.pending_sql as ChatResponse["pending_sql"]) ?? null,
     cache_hit: (ev.cache_hit as boolean) ?? false,
-    cost_saved: (ev.cost_saved as string) ?? "$0.00",
     metadata: meta,
   };
 }

@@ -73,7 +73,6 @@ class ChatResponse(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0)
     pending_sql: PendingSQLBlock | None = None
     cache_hit: bool = False
-    cost_saved: str = "$0.00"
     metadata: ResponseMetadata = Field(default_factory=ResponseMetadata)
 
 #this is the request body for the /query endpoint (direct RAG query with flags)

@@ -43,7 +43,6 @@ export interface ChatResponse {
   confidence: number;
   pending_sql: PendingSQLBlock | null;
   cache_hit: boolean;
-  cost_saved: string;
   metadata: ResponseMetadata;
 }
 

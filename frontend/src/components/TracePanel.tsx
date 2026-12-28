@@ -56,11 +56,10 @@ export function TracePanel({ response }: { response: ChatResponse | null }) {
         <p className="text-xs text-muted-foreground">What ran to produce this answer</p>
       </div>
 
-      <Section icon={<GitBranch className="h-3.5 w-3.5" />} title="Routing & cost">
+      <Section icon={<GitBranch className="h-3.5 w-3.5" />} title="Routing">
         <Row label="Route" value={<Badge variant="outline">{m.route}</Badge>} />
         <Row label="Confidence" value={`${Math.round(response.confidence * 100)}%`} />
         <Row label="Cache hit" value={<YesNo value={response.cache_hit} />} />
-        <Row label="Cost saved" value={response.cost_saved} />
       </Section>
 
       <Section icon={<Activity className="h-3.5 w-3.5" />} title="CRAG (corrective)">

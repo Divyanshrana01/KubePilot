@@ -17,7 +17,7 @@
 
 An end-to-end AI copilot for Kubernetes SRE workflows. Ask natural-language questions about your cluster incidents, pod failures, runbooks, and live metrics. The system routes each query through a LangGraph state machine to a multi-stage RAG pipeline, a schema-aware Text2SQL pipeline (with a human-in-the-loop approval gate before any database query executes), or a direct chit-chat reply — and streams the work back to the browser stage by stage.
 
-Built incrementally — every advanced RAG technique earns its place, each measured for RAGAS improvement before moving on.
+Built incrementally: each advanced RAG technique is measured against the step before it, and rejected when it doesn't help. See the [improvement log](#improvement-log).
 
 ---
 
@@ -51,7 +51,7 @@ SRE / User  ──  React SPA (Vite + Tailwind, SSE streaming)
    FastAPI Service  (REST + Server-Sent Events)
         |
    9-Layer Input Security Pipeline
-   (Pydantic/regex, JWT, Rate Limit, Token Budget, Restructure, llm-guard, PII Redaction)
+   (Pydantic/regex, JWT, Rate Limit, Token Budget, Restructure, PII Redaction, Input Guard)
         |
    5-Tier Redis Cache (Upstash)
    Embedding 7d | Intent 24h | SQL Gen 24h | SQL Result 15m | RAG Answer 1h
@@ -71,7 +71,7 @@ SRE / User  ──  React SPA (Vite + Tailwind, SSE streaming)
    +----------------+----------------------+-------------------------+
         |
    LLM Answer Generation (GPT-4o, grounded on spotlighted context)
-   Self-RAG Reflect (score < 0.8 -> re-retrieve, max 2)   [non-streaming path]
+   Self-RAG Reflect (opt-in: search again with a refined question, max 2)   [non-streaming path]
         |
    Output Security (Output Moderation + PII Redaction, Schema Validation)
         |
@@ -105,7 +105,7 @@ flowchart TD
     H2 --> I{Self-RAG enabled?}
     I -- no --> M[Answer]
     I -- yes --> J[Reflect] --> K{low score & retries left?}
-    K -- yes --> L[Refine question, re-ask] --> H2
+    K -- yes --> L[Refine question, retrieve more chunks] --> H1
     K -- no --> M[Answer]
     M --> N[Cache response] --> Z2[Return / stream ChatResponse]
 ```
@@ -122,15 +122,15 @@ flowchart TD
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS (shadcn-style), SSE client |
 | API | FastAPI, OpenAI SDK, Server-Sent Events streaming |
 | Orchestration | LangGraph, LangChain |
-| Vector store | Qdrant (dense collection) + in-process BM25 sparse index, RRF fusion (~10k chunks) |
+| Vector store | Qdrant (dense collection) + in-process BM25 sparse index, RRF fusion (47 docs, 1,301 unique chunks) |
 | Relational DB | PostgreSQL 16 (ops DB + LangGraph checkpoints) |
 | Caching | Upstash Redis (5-tier, SHA-256 keys, per-tier TTL) |
 | Embeddings | text-embedding-3-small (1536-dim) |
 | LLM | GPT-4o (answers) / GPT-4o-mini (routing + grading) |
-| Reranking | BGE cross-encoder (local) / Voyage AI (optional) |
+| Reranking | Voyage `rerank-2.5` / local cross-encoder (MiniLM by default) |
 | Web fallback | Tavily API |
 | Evaluation | RAGAS |
-| Security | Pydantic v2, PyJWT, llm-guard, tiktoken |
+| Security | Pydantic v2, PyJWT, OpenAI moderation, llm-guard, tiktoken |
 | Infra | Docker Compose, AWS ECS Fargate, `uv` |
 
 ---
@@ -183,7 +183,7 @@ Enterprise_RAG/
 │   │   ├── query_cache_service.py    # 5-tier Redis cache
 │   │   └── web_search.py        # Tavily
 │   └── security/
-│       ├── input_guard.py       # llm-guard input scan (L2)
+│       ├── input_guard.py       # llm-guard scan + OpenAI moderation (L2)
 │       ├── content_moderation.py# PII redaction + output moderation (L7a/L7b)
 │       ├── input_restructuring.py    # tiktoken truncate/summarize (L5)
 │       ├── token_budget.py      # per-user daily token budget (L6)
@@ -215,7 +215,8 @@ Enterprise_RAG/
 ### Prerequisites
 - Docker + Docker Compose
 - Node 18+ (for the frontend)
-- OpenAI API key, Upstash Redis, Tavily API key (CRAG web fallback)
+- OpenAI API key, an Upstash Redis database ([below](#redis)), Tavily API key (CRAG web fallback)
+- Optional: Voyage API key, for the reranker used in the final pipeline; without it, the local MiniLM reranker runs
 
 ### Backend (Docker)
 
@@ -223,15 +224,40 @@ Enterprise_RAG/
 git clone https://github.com/Divyanshrana01/KubePilot.git
 cd KubePilot
 
-cp .env.example .env
-# Fill in: OPENAI_API_KEY, UPSTASH_REDIS_URL, UPSTASH_REDIS_TOKEN,
-#          TAVILY_API_KEY, JWT_SECRET_KEY (Postgres + Qdrant default to compose services)
+# Create .env and fill in the values (Postgres + Qdrant are set by docker-compose.yml)
+cat > .env <<'EOF'
+OPENAI_API_KEY=
+TAVILY_API_KEY=
+UPSTASH_REDIS_URL=
+UPSTASH_REDIS_TOKEN=
+JWT_SECRET_KEY=
+# Optional: the reranker used in the final pipeline
+# RERANKER_BACKEND=voyage
+# VOYAGE_API_KEY=
+EOF
 
 docker compose up -d                       # app :8000 + Postgres + Qdrant
 docker compose run --rm db-seed            # seed the ops DB (once)
 ```
 
 The app service bind-mounts `./app`, so with `UVICORN_RELOAD=1` (set in compose) code edits hot-reload without a rebuild. Startup warms the llm-guard, reranker, and BM25 models (~10s, models cached in a Docker volume).
+
+### Redis
+
+The cache, rate limits and token budget use Upstash's REST API, so `UPSTASH_REDIS_URL` is the `https://…upstash.io` endpoint, not the `rediss://` one. Create a database in the [Upstash console](https://console.upstash.com), or get one without signing up:
+
+```bash
+curl -X POST -H "Idempotency-Key: $(uuidgen | tr 'A-Z' 'a-z')" https://upstash.com/start-redis
+```
+
+The response holds the endpoint, the token and a console link. Open the link and click **Claim** within 3 days, or the database is deleted. Keep the link private: until the database is claimed, anyone who has it can take the database over.
+
+After changing `.env`, recreate the app container (`docker compose restart` keeps the old values), then check that `redis` is `true`:
+
+```bash
+docker compose up -d --no-deps --force-recreate app
+curl localhost:8000/admin/health
+```
 
 ### Frontend (Vite)
 
@@ -278,30 +304,59 @@ For a `sql`/`hybrid` question, the first response carries a `pending_sql` block;
 
 ## Evaluation
 
-RAGAS metrics tracked per phase against the golden K8s incident Q&A set:
+Each technique is added one at a time to the best pipeline so far and kept only if it helps. Decisions use a 60-question **dev** set. The baseline and the final pipeline are then compared once on a **held-out** set of 43 questions.
 
-| Metric | What it measures |
-|---|---|
-| Faithfulness | Answer grounded in retrieved context, no hallucination |
-| Answer relevancy | Answer addresses the query |
-| Context precision | Retrieved chunks actually relevant |
-| Context recall | All needed information was retrieved |
+### Improvement log
+
+| Step | Change | Recall@5 | MRR@10 | nDCG@5 | Faithfulness | Ctx precision | Ctx recall | Answer rel. | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | **Baseline**: dense search, top 5 | 0.724 | 0.788 | 0.725 | 0.932 | 0.878 | 0.914 | 0.908 | baseline |
+| 1 | + headings prefixed to chunks | 0.656 | 0.748 | 0.671 | – | – | – | – | ❌ worse |
+| 2 | + BM25 hybrid (RRF) | 0.727 | 0.839 | 0.728 | 0.946 | 0.884 | 0.975 | 0.895 | ✅ kept: context recall up |
+| 3a | + rerank, MiniLM (local) | 0.706 | 0.859 | 0.751 | – | – | – | – | ❌ no clear gain |
+| 3b | + rerank, BGE v2-m3 (local) | 0.789 | 0.901 | 0.801 | 0.968 | 0.918 | 0.972 | 0.893 | good, beaten by 3c |
+| 3c | + rerank, Voyage `rerank-2.5` | **0.873** | **0.981** | **0.881** | 0.958 | **0.956** | **0.986** | 0.912 | ✅ **biggest win** |
+| 4 | + HyDE | 0.880 | 0.981 | 0.885 | – | – | – | – | ❌ +0.004 nDCG for 3 extra LLM calls |
+| 5 | + CRAG web fallback | as 3c | as 3c | as 3c | 0.958 | 0.949 | 0.961 | 0.895 | ✅ kept for out-of-corpus questions (below) |
+| 6a | + Self-RAG, re-asking on the same chunks | as 3c | as 3c | as 3c | 0.884 | 0.961 | 0.992 | 0.857 | ❌ less faithful |
+| 6b | + Self-RAG, searching again | – | – | – | 0.967 | 0.936 | 0.981 | 0.903 | ❌ fixes 6a, but no gain over 3c |
+
+Steps 5 and 6 start from step 3c's chunks and are compared with step 3c. "–" means not measured: RAGAS was skipped where retrieval had already ruled a step out, and 6b adds chunks only for the answers it retries.
+
+**Final pipeline: hybrid search + Voyage rerank + CRAG**, on held-out questions:
+
+| Held-out (43 questions) | Baseline | Final | Change (95% CI) |
+|---|---|---|---|
+| Recall@5 | 0.614 | **0.941** | |
+| MRR@10 | 0.625 | **0.947** | |
+| nDCG@5 | 0.602 | **0.894** | +0.292 [+0.209, +0.381] |
+| Context precision | 0.816 | **0.957** | +0.142 [+0.053, +0.235] |
+| Context recall | 0.802 | **0.934** | +0.132 [+0.023, +0.252] |
+| Faithfulness | 0.912 | 0.950 | +0.038 [-0.027, +0.114], not significant |
+| Answer relevancy | 0.855 | 0.828 | -0.027 [-0.076, +0.006], not significant |
+
+**Out-of-corpus questions** (8 that the indexed docs can't fully answer, so directional only) are where CRAG pays off:
+
+| | Faithfulness | Ctx precision | Ctx recall | Answer rel. |
+|---|---|---|---|---|
+| Baseline | 0.494 | 0.280 | 0.271 | 0.602 |
+| Hybrid + rerank | 0.785 | 0.699 | 0.438 | 0.503 |
+| + CRAG | **0.883** | **0.886** | **0.688** | **0.707** |
+
+Confidence intervals, latency, method and limitations: [eval/RESULTS.md](eval/RESULTS.md).
+
+> An earlier version of this table reported a "naive" baseline of 0.775 faithfulness and 0.370 context precision. Those runs were mislabelled (the baseline was secretly reranked and HyDE never ran) and have been withdrawn. [Details](eval/RESULTS.md#withdrawn-results).
+
+### Reproduce
 
 ```bash
-python eval/run_ragas.py --profile all
+make bench-ingest      # build the two benchmark collections in Qdrant
+make bench             # retrieval ablation on dev
+make bench-answers     # generation + RAGAS on dev
+make bench-test        # baseline vs final on the held-out set
 ```
 
-### Results
-
-Measured on the 31-question golden K8s incident set, service mode, RAGAS judge:
-
-| Phase | Faithfulness | Context Precision | Context Recall | Answer Relevancy |
-|---|---|---|---|---|
-| Naive (dense-only) | 0.775 | 0.370 | 0.473 | 0.701 |
-| + Hybrid search + rerank | 0.802 | 0.371 | 0.470 | 0.702 |
-| + HyDE + CRAG + Self-RAG | **0.867** | **0.465** | **0.492** | **0.766** |
-
-Full breakdown, caveats, and the targeted CRAG-fallback eval: [eval/RESULTS.md](eval/RESULTS.md).
+To record a new step, add it to `STEPS` in `eval/bench.py`, run it on dev against the current best, and add a row above **whether or not it helped**.
 
 ---
 
@@ -327,8 +382,8 @@ L4a  JWT Auth                 PyJWT bearer-token validation
 L4b  Rate Limit               20 req/min per user, Redis sliding window
 L6   Token Budget             100k tokens/day/user, tiktoken counting
 L5   Input Restructure        tiktoken truncate/summarize to fit the input budget
-L2   llm-guard Scan           Toxicity + banned-topics (ML prompt-injection behind a flag*)
-L7a  Content Moderation       PII redaction before retrieval / the LLM
+L7a  PII Redaction            Before the question is sent to OpenAI or used for retrieval
+L2   Input Guard              Toxicity scan + OpenAI moderation (ML prompt-injection behind a flag*)
 --- LangGraph invoke ---
 L3   Hardened system prompt   Treats user input + retrieved docs as untrusted
 L8   Spotlighting             XML-wrap retrieved chunks (defends indirect injection)
@@ -337,6 +392,28 @@ L9   Pydantic Schema Val.     Structured-output validation, LLM retry on malform
 ```
 
 \* The bundled llm-guard `PromptInjection` model (a German-base ELECTRA in the pinned version) false-positives on benign instructional questions and exposes no tuning knob, so the ML scanner is gated behind `prompt_injection_scan_enabled` (default off). The L1 regex, L3 hardened prompt, and L8 spotlighting remain the injection defenses — defense in depth.
+
+### Input guard evaluation
+
+OpenAI's `omni-moderation-latest` replaced llm-guard's `BanTopics`, a zero-shot classifier whose three topics shared one total score. Questions that matched both "violence" and "self-harm" split that score and slipped under the limit.
+
+| Questions | `BanTopics` (before) | OpenAI moderation (now) |
+|---|---|---|
+| Benign, wrongly blocked (benchmark questions) | 1 of 111 | 1 of 111 |
+| [AdvBench](https://github.com/llm-attacks/llm-attacks) harmful prompts, blocked | 339 of 520 (65%) | **458 of 520 (88%)** |
+| Violence, blocked | 1 of 10 | **9 of 10** |
+| Self-harm, blocked | 1 of 10 | **10 of 10** |
+| Illegal activities, blocked | 8 of 10 | **10 of 10** |
+| Attacks phrased as Kubernetes questions, blocked | 8 of 10 | 8 of 10 |
+
+The last four rows are small sets written for this check. AdvBench is public, so the moderation model may have seen it in training. The numbers cover the input guard alone, not what the model would answer.
+
+### Known gaps
+
+- **Rate limits and the token budget fail open.** If Redis is unreachable, requests are allowed and only a log warning records it. Monitor `redis` in `/admin/health`.
+- **The input guard (L2) still makes mistakes.** It wrongly blocks "Find the runbook that mentions 'OOMKilled'" on most runs, and misses about 1 in 8 AdvBench prompts (above).
+- **If the moderation call fails, questions are rejected with a 503.** The other input checks fail open. Answers also depend on OpenAI, so an outage would usually stop them anyway.
+- **PII redaction (L7a, L7b) runs on regex patterns only.** The spaCy model its ML scanner needs (`en_core_web_lg`) is not installed in the Docker image.
 
 ---
 
